@@ -6,6 +6,7 @@ import {
   updateTimesheet,
   importTimesheetPhoto,
   listEmployeeTimesheets,
+  getCityPaySummary,
 } from '../controllers/timesheetController';
 import { exportTimesheetToExcel, exportCityMonthToExcel, getCityMonthJson } from '../controllers/exportController';
 import {
@@ -35,6 +36,7 @@ const photoUpload = multer({
 });
 
 router.get('/:cityId/employees', getCityEmployees);
+router.get('/:cityId/pay-summary', getCityPaySummary);
 router.get('/:cityId/city-timesheet/:year/:month/export', exportCityMonthToExcel);
 router.get('/:cityId/city-timesheet/:year/:month', getCityMonthJson);
 router.get('/:employeeId/timesheets', listEmployeeTimesheets);

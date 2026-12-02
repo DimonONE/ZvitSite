@@ -1,10 +1,17 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, Search } from 'lucide-react';
-import { getCityEmployees, createEmployee, deleteEmployee, getCities } from '../api';
+import { getCityEmployees, createEmployee, deleteEmployee, getCities, getCityPaySummary, CityPaySummary } from '../api';
 import { Employee, City } from '../types';
 import MoveEmployeeModal from '../components/MoveEmployeeModal';
 import PhotoUpload from '../components/PhotoUpload';
+
+const MONTH_NAMES = [
+  'Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень',
+  'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень',
+];
+
+const fmt = (value: number) => value.toLocaleString('uk-UA', { maximumFractionDigits: 2 });
 
 const CityEmployees = () => {
   const { cityId } = useParams<{ cityId: string }>();
@@ -15,6 +22,10 @@ const CityEmployees = () => {
   const [moveEmployee, setMoveEmployee] = useState<Employee | null>(null);
   const [search, setSearch] = useState('');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  // Оплата за місяць: години, ставка і сума з табелів цього міста.
+  // payMonth = null — сервер сам бере найсвіжіший місяць із табелями.
+  const [pay, setPay] = useState<CityPaySummary | null>(null);
+  const [payMonth, setPayMonth] = useState<{ year: number; month: number } | null>(null);
   const [formData, setFormData] = useState({
     fullName: '',
     birthDate: '',
@@ -26,7 +37,21 @@ const CityEmployees = () => {
   useEffect(() => {
     loadEmployees();
     loadCities();
+    setPayMonth(null);
   }, [cityId]);
+
+  useEffect(() => {
+    if (!cityId) return;
+    getCityPaySummary(cityId, payMonth?.year, payMonth?.month)
+      .then((res) => setPay(res.data))
+      .catch((error) => console.error('Failed to load pay summary:', error));
+  }, [cityId, payMonth]);
+
+  const timesheetUrl = (employeeId: string) =>
+    `/employees/${employeeId}/timesheet?cityId=${cityId}` +
+    (pay ? `&year=${pay.year}&month=${pay.month}` : '');
+
+  const payFor = (employeeId: string) => pay?.employees[employeeId] ?? null;
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -158,6 +183,39 @@ const CityEmployees = () => {
           </div>
         </div>
 
+        {/* Оплата за місяць */}
+        {pay && pay.months.length > 0 && (
+          <div className="bg-surface border border-line rounded-2xl p-4 mb-6 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6">
+            <label className="flex items-center gap-2 text-sm text-muted shrink-0">
+              Місяць
+              <select
+                value={`${pay.year}-${pay.month}`}
+                onChange={(e) => {
+                  const [year, month] = e.target.value.split('-').map(Number);
+                  setPayMonth({ year, month });
+                }}
+                className="h-10 px-3 border border-line rounded-lg text-sm text-ink font-medium focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+              >
+                {pay.months.map((m) => (
+                  <option key={`${m.year}-${m.month}`} value={`${m.year}-${m.month}`}>
+                    {MONTH_NAMES[m.month - 1]} {m.year}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex gap-6 text-sm">
+              <div>
+                <div className="text-xs text-muted">Годин разом</div>
+                <div className="font-semibold text-ink">{fmt(pay.totalHours)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-muted">До виплати разом</div>
+                <div className="font-semibold text-primary">{fmt(pay.totalAmount)}</div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Add Employee Form */}
         {isAdding && (
           <div className="bg-surface p-5 rounded-2xl border border-line mb-6">
@@ -203,13 +261,16 @@ const CityEmployees = () => {
           <div className="hidden md:block bg-surface rounded-2xl pb-20 border border-line overflow-hidden">
             <div className="flex items-center px-6 py-3 bg-bg border-b border-line text-xs font-semibold text-subtle">
               <div className="flex-1">Працівник</div>
-              <div className="w-40">Дата народження</div>
-              <div className="w-40">Додано</div>
+              <div className="w-32">Дата народження</div>
+              <div className="w-24 text-right">Годин</div>
+              <div className="w-24 text-right">Ставка</div>
+              <div className="w-32 text-right">До виплати</div>
+              <div className="w-4" />
               <div className="w-10" />
             </div>
 
             {filteredEmployees.map((employee) => {
-              const addedAt = (employee as any).createdAt;
+              const p = payFor(employee._id);
               return (
                 <div
                   key={employee._id}
@@ -225,22 +286,37 @@ const CityEmployees = () => {
                       />
                     </div>
                     <button
-                      onClick={() => navigate(`/employees/${employee._id}/timesheet?cityId=${cityId}`)}
+                      onClick={() => navigate(timesheetUrl(employee._id))}
                       className="text-sm font-semibold text-ink hover:text-primary transition-colors text-left truncate"
                     >
                       {employee.fullName}
                     </button>
                   </div>
 
-                  <div className="w-40 text-sm text-muted">
+                  <div className="w-32 text-sm text-muted">
                     {employee.birthDate
                       ? new Date(employee.birthDate).toLocaleDateString('uk-UA')
                       : '—'}
                   </div>
 
-                  <div className="w-40 text-sm text-muted">
-                    {addedAt ? new Date(addedAt).toLocaleDateString('uk-UA') : '—'}
+                  <div className="w-24 text-sm text-ink text-right tabular-nums">
+                    {p ? fmt(p.hours) : <span className="text-subtle">—</span>}
                   </div>
+                  <div className="w-24 text-sm text-right tabular-nums">
+                    {p?.hourlyRate != null ? (
+                      <span className="text-ink">{fmt(p.hourlyRate)}</span>
+                    ) : (
+                      <span className="text-subtle">{p ? 'не задана' : '—'}</span>
+                    )}
+                  </div>
+                  <div className="w-32 text-sm text-right tabular-nums font-semibold">
+                    {p?.amount != null ? (
+                      <span className="text-primary">{fmt(p.amount)}</span>
+                    ) : (
+                      <span className="text-subtle font-normal">—</span>
+                    )}
+                  </div>
+                  <div className="w-4" />
 
                   <div
                     className="relative w-10 flex justify-end"
@@ -259,7 +335,7 @@ const CityEmployees = () => {
                         <button
                           onClick={() => {
                             setOpenMenuId(null);
-                            navigate(`/employees/${employee._id}/timesheet?cityId=${cityId}`);
+                            navigate(timesheetUrl(employee._id));
                           }}
                           className="w-full text-left px-3 py-2 text-sm text-ink hover:bg-surface-2"
                         >
@@ -307,17 +383,13 @@ const CityEmployees = () => {
                 </div>
 
                 <button
-                  onClick={() => navigate(`/employees/${employee._id}/timesheet?cityId=${cityId}`)}
+                  onClick={() => navigate(timesheetUrl(employee._id))}
                   className="flex-1 min-w-0 text-left"
                 >
                   <div className="text-sm font-semibold text-ink truncate">
                     {employee.fullName}
                   </div>
-                  <div className="text-xs text-subtle mt-0.5">
-                    {employee.birthDate
-                      ? new Date(employee.birthDate).toLocaleDateString('uk-UA')
-                      : '—'}
-                  </div>
+                  <MobilePayLine pay={payFor(employee._id)} monthLabel={pay ? MONTH_NAMES[pay.month - 1].toLowerCase() : ''} />
                 </button>
 
                 <button
@@ -329,7 +401,7 @@ const CityEmployees = () => {
                 </button>
 
                 <ChevronRight
-                  onClick={() => navigate(`/employees/${employee._id}/timesheet?cityId=${cityId}`)}
+                  onClick={() => navigate(timesheetUrl(employee._id))}
                   className="w-4 h-4 text-subtle shrink-0 cursor-pointer"
                 />
 
@@ -341,7 +413,7 @@ const CityEmployees = () => {
                     <button
                       onClick={() => {
                         setOpenMenuId(null);
-                        navigate(`/employees/${employee._id}/timesheet?cityId=${cityId}`);
+                        navigate(timesheetUrl(employee._id));
                       }}
                       className="w-full text-left px-3 py-2 text-sm text-ink hover:bg-surface-2"
                     >
@@ -393,6 +465,34 @@ const CityEmployees = () => {
           />
         )}
       </div>
+    </div>
+  );
+};
+
+// Рядок під ім'ям у мобільному списку: години · ставка · сума до виплати.
+const MobilePayLine = ({
+  pay,
+  monthLabel,
+}: {
+  pay: { hours: number; hourlyRate: number | null; amount: number | null } | null;
+  monthLabel: string;
+}) => {
+  if (!pay) {
+    return <div className="text-xs text-subtle mt-0.5">Немає табеля{monthLabel ? ` за ${monthLabel}` : ''}</div>;
+  }
+  return (
+    <div className="text-xs mt-0.5 flex flex-wrap items-center gap-x-1.5 tabular-nums">
+      <span className="text-muted">{fmt(pay.hours)} год</span>
+      <span className="text-subtle">·</span>
+      {pay.hourlyRate != null ? (
+        <>
+          <span className="text-muted">{fmt(pay.hourlyRate)}/год</span>
+          <span className="text-subtle">·</span>
+          <span className="text-primary font-semibold">{fmt(pay.amount ?? 0)}</span>
+        </>
+      ) : (
+        <span className="text-subtle">ставка не задана</span>
+      )}
     </div>
   );
 };

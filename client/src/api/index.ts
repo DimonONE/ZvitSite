@@ -192,3 +192,17 @@ export const confirmCitySheetImport = (data: {
 
 export const exportCityMonth = (cityId: string, year: number, month: number) =>
   api.get(`/cities/${cityId}/city-timesheet/${year}/${month}/export`, { responseType: 'blob' });
+// Зведення оплати по місту за місяць (без year/month — найсвіжіший місяць з табелями).
+export interface CityPaySummary {
+  year: number;
+  month: number;
+  months: { year: number; month: number }[];
+  employees: Record<string, { hours: number; hourlyRate: number | null; amount: number | null }>;
+  totalHours: number;
+  totalAmount: number;
+}
+
+export const getCityPaySummary = (cityId: string, year?: number, month?: number) =>
+  api.get<CityPaySummary>(`/cities/${cityId}/pay-summary`, {
+    params: year && month ? { year, month } : undefined,
+  });

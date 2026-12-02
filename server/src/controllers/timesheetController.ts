@@ -141,3 +141,44 @@ export const importTimesheetPhoto = async (req: Request, res: Response) => {
     });
   }
 };
+
+// Зведення оплати по місту за місяць для списку працівників: години, ставка
+// і сума до виплати з табелів саме цього міста. Без year/month — береться
+// найсвіжіший місяць, за який у місті є табелі (а не поточний календарний:
+// табелі зазвичай вносяться заднім числом).
+export const getCityPaySummary = async (req: Request, res: Response) => {
+  try {
+    const { cityId } = req.params;
+    const sheets = await Timesheet.find({ cityId }).select('employeeId year month days hourlyRate');
+
+    const monthKeys = new Map<string, { year: number; month: number }>();
+    for (const t of sheets) monthKeys.set(`${t.year}-${t.month}`, { year: t.year, month: t.month });
+    const months = [...monthKeys.values()].sort((a, b) => b.year - a.year || b.month - a.month);
+
+    const qYear = Number(req.query.year);
+    const qMonth = Number(req.query.month);
+    const now = new Date();
+    const selected =
+      qYear && qMonth >= 1 && qMonth <= 12
+        ? { year: qYear, month: qMonth }
+        : months[0] ?? { year: now.getFullYear(), month: now.getMonth() + 1 };
+
+    const employees: Record<string, { hours: number; hourlyRate: number | null; amount: number | null }> = {};
+    let totalHours = 0;
+    let totalAmount = 0;
+    for (const t of sheets) {
+      if (t.year !== selected.year || t.month !== selected.month) continue;
+      const hours = t.days.reduce((sum, d) => sum + (d.hours ?? 0), 0);
+      const rate = t.hourlyRate ?? null;
+      const amount = rate !== null ? Math.round(hours * rate * 100) / 100 : null;
+      employees[String(t.employeeId)] = { hours, hourlyRate: rate, amount };
+      totalHours += hours;
+      totalAmount += amount ?? 0;
+    }
+
+    res.json({ ...selected, months, employees, totalHours, totalAmount });
+  } catch (error) {
+    console.error('City pay summary error:', error);
+    res.status(500).json({ error: 'Failed to load pay summary' });
+  }
+};
