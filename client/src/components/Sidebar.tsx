@@ -18,14 +18,9 @@ const Sidebar = ({ isDark, onToggleTheme }: Props) => {
   return (
     <aside className="hidden md:flex w-60 shrink-0 sticky top-0 h-screen bg-surface border-r border-line flex-col gap-1 pt-6 px-4">
       {/* Logo */}
-      <div className="flex items-center gap-2.5 shrink-0 mb-6 px-2">
-        <div className="w-8 h-8 bg-primary rounded-lg shrink-0 flex items-center justify-center text-white text-sm font-bold">
-          M
-        </div>
-        <span className="text-[16px] font-bold text-ink whitespace-nowrap tracking-tight">
-          S.R.O. Monostav
-        </span>
-      </div>
+      <Link to="/" className="block shrink-0 mb-5 rounded-xl overflow-hidden ring-1 ring-line" aria-label="NEL Monostav s.r.o. — на головну">
+        <img src="/logo.png" alt="NEL Monostav s.r.o." width={640} height={378} className="block w-full h-auto" />
+      </Link>
 
       {/* Navigation */}
       <nav className="flex flex-col gap-1" aria-label="Головне меню">
