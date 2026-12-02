@@ -6,12 +6,15 @@ import CityEmployees from './pages/CityEmployees';
 import EmployeeTimesheet from './pages/EmployeeTimesheet';
 import EmployeeInfo from './pages/EmployeeInfo';
 import Export from './pages/Export';
+import { useTheme } from './hooks/useTheme';
 
 function App() {
+  const { isDark, toggle } = useTheme();
+
   return (
-    <div className="flex min-h-screen bg-background w-full">
-      <Sidebar />
-      <main className="flex-1 overflow-auto pb-[64px] md:pb-0" >
+    <div className="flex min-h-screen bg-bg w-full">
+      <Sidebar isDark={isDark} onToggleTheme={toggle} />
+      <main className="flex-1 min-w-0 pb-[calc(64px+env(safe-area-inset-bottom))] md:pb-0">
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/cities/:cityId/employees" element={<CityEmployees />} />
@@ -20,7 +23,7 @@ function App() {
           <Route path="/export" element={<Export />} />
         </Routes>
       </main>
-      <MobileBottomNav />
+      <MobileBottomNav isDark={isDark} onToggleTheme={toggle} />
     </div>
   );
 }

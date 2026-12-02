@@ -4,17 +4,132 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ---------- Кольорові токени ---------- */
+@layer base {
+  :root {
+    color-scheme: light;
+    --bg: 246 247 249;
+    --surface: 255 255 255;
+    --surface-2: 249 250 251;
+    --surface-3: 240 242 245;
+    --line: 229 232 237;
+    --line-strong: 208 213 221;
+    --grid: 28 33 38;
+    --ink: 28 33 38;
+    --muted: 100 108 120;     /* 5.3:1 на білому — AA */
+    --subtle: 148 155 166;
+    --primary: 33 186 107;
+    --primary-hover: 27 160 92;
+    --primary-soft: 232 248 239;
+    --primary-line: 205 238 221;
+    --shadow: 16 24 40;
+  }
 
-body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  /* Темна тема: графітово-синя, не чорна */
+  .dark {
+    color-scheme: dark;
+    --bg: 30 34 42;
+    --surface: 38 43 53;
+    --surface-2: 44 50 61;
+    --surface-3: 52 59 72;
+    --line: 60 67 81;
+    --line-strong: 78 87 104;
+    --grid: 104 114 132;
+    --ink: 232 235 240;
+    --muted: 163 171 184;
+    --subtle: 124 133 148;
+    --primary: 52 199 123;
+    --primary-hover: 74 214 141;
+    --primary-soft: 35 66 54;
+    --primary-line: 46 92 72;
+    --shadow: 0 0 0;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    @apply bg-bg text-ink font-sans antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  #root {
+    min-height: 100vh;
+    display: flex;
+  }
+
+  /* Плавна зміна теми (вимикається для тих, хто просить менше анімацій) */
+  html.theme-transition,
+  html.theme-transition *,
+  html.theme-transition *::before,
+  html.theme-transition *::after {
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, fill 0.2s ease !important;
+  }
+
+  input, select, textarea {
+    @apply bg-surface text-ink;
+  }
+  input::placeholder, textarea::placeholder {
+    @apply text-subtle;
+  }
+  input[type='checkbox'], input[type='radio'] {
+    accent-color: rgb(var(--primary));
+  }
+
+  /* Видимий фокус для клавіатури */
+  :focus-visible {
+    outline: 2px solid rgb(var(--primary) / 0.7);
+    outline-offset: 2px;
+  }
+  input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: none;
+  }
+
+  button:not(:disabled), [role='button'], a {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:not(:disabled):active {
+    transform: translateY(0.5px);
+  }
+
+  table { font-variant-numeric: tabular-nums; }
+
+  ::selection { background: rgb(var(--primary) / 0.25); }
+
+  * { scrollbar-width: thin; scrollbar-color: rgb(var(--line-strong)) transparent; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: rgb(var(--line-strong)); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  }
 }
 
-#root {
-  min-height: 100vh;
-  display: flex;
+/* ---------- Статусні/акцентні відтінки в темній темі ---------- */
+/* Світлі «-50» фони Tailwind у темряві стають напівпрозорими підкладками,
+   а темний текст (-600..-800) — світлішим, щоб зберегти контраст. */
+.dark .bg-red-50     { background-color: rgb(239 68 68 / 0.14); }
+.dark .bg-amber-50   { background-color: rgb(245 158 11 / 0.14); }
+.dark .bg-blue-50    { background-color: rgb(59 130 246 / 0.16); }
+.dark .bg-orange-50  { background-color: rgb(249 115 22 / 0.15); }
+.dark .bg-emerald-50 { background-color: rgb(16 185 129 / 0.15); }
+.dark .bg-violet-50  { background-color: rgb(139 92 246 / 0.17); }
+.dark .bg-rose-50    { background-color: rgb(244 63 94 / 0.15); }
+.dark .hover\:bg-red-50:hover { background-color: rgb(239 68 68 / 0.14); }
+.dark .text-red-600, .dark .text-red-700 { color: rgb(248 113 113); }
+.dark .text-amber-600, .dark .text-amber-800 { color: rgb(251 191 36); }
+.dark .border-red-200, .dark .border-red-300 { border-color: rgb(239 68 68 / 0.4); }
+.dark .border-amber-300 { border-color: rgb(245 158 11 / 0.4); }
+
+/* Друк завжди у світлих кольорах */
+@media print {
+  .dark {
+    color-scheme: light;
+    --bg: 255 255 255; --surface: 255 255 255; --surface-2: 249 250 251; --surface-3: 240 242 245;
+    --line: 229 232 237; --line-strong: 208 213 221; --grid: 0 0 0;
+    --ink: 28 33 38; --muted: 100 108 120; --subtle: 148 155 166;
+    --primary: 33 186 107; --primary-soft: 232 248 239; --primary-line: 205 238 221;
+  }
 }

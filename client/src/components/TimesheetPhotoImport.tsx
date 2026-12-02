@@ -1,3 +1,4 @@
+import { Camera, Loader2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { importTimesheetPhoto } from '../api';
 import { Timesheet } from '../types';
@@ -48,9 +49,9 @@ const TimesheetPhotoImport = ({ employeeId, year, month, cityId, onImported }: T
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={uploading}
-        className="bg-white border border-[#e5e8ed] h-11 flex items-center justify-center gap-2 rounded-lg text-[#1c2126] text-sm font-semibold disabled:opacity-60"
+        className="bg-surface border border-line hover:bg-surface-2 hover:border-line-strong transition-colors h-11 flex items-center justify-center gap-2 rounded-lg text-ink text-sm font-semibold disabled:opacity-60"
       >
-        <span>{uploading ? '⏳' : '📷'}</span>
+        {uploading ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Camera className="w-4 h-4" aria-hidden />}
         {uploading ? 'Розпізнаємо фото...' : 'Завантажити фото табеля'}
       </button>
       <input

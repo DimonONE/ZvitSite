@@ -67,7 +67,7 @@ const TimesheetPreview = ({ cityId, cityName, year, month }: TimesheetPreviewPro
   if (loading) {
     return (
       <div className="flex items-center justify-center py-8">
-        <div className="text-[#737a85] text-sm">Завантаження...</div>
+        <div className="text-muted text-sm">Завантаження...</div>
       </div>
     );
   }
@@ -75,7 +75,7 @@ const TimesheetPreview = ({ cityId, cityName, year, month }: TimesheetPreviewPro
   if (employees.length === 0) {
     return (
       <div className="flex items-center justify-center py-8">
-        <div className="text-[#737a85] text-sm">Немає працівників у цьому місті</div>
+        <div className="text-muted text-sm">Немає працівників у цьому місті</div>
       </div>
     );
   }
@@ -85,41 +85,41 @@ const TimesheetPreview = ({ cityId, cityName, year, month }: TimesheetPreviewPro
       <table className="w-full border-collapse text-xs">
         <thead>
           {/* Перший рядок: Місто, Дата, порожні клітинки, Сумарно годин */}
-          <tr className="bg-[#f0f0f0]">
+          <tr className="bg-surface-3">
             <th
               colSpan={2}
-              className="border border-[#000] px-2 py-2 text-left font-bold text-[#1c2126]"
+              className="border border-grid px-2 py-2 text-left font-bold text-ink"
             >
               Місто: {cityName}
             </th>
             <th
               colSpan={daysInMonth - 1}
-              className="border border-[#000] px-2 py-2 text-center font-bold text-[#1c2126]"
+              className="border border-grid px-2 py-2 text-center font-bold text-ink"
             >
               Дата: {formatDate()}
             </th>
-            <th className="border border-[#000] px-2 py-2 text-center font-bold text-[#1c2126]">
+            <th className="border border-grid px-2 py-2 text-center font-bold text-ink">
               Сумарно годин: {totalAllHours}
             </th>
           </tr>
 
           {/* Другий рядок: №, Ім'я, числа днів місяця, Всього */}
-          <tr className="bg-[#e0e0e0]">
-            <th className="border border-[#000] px-2 py-2 text-center font-bold text-[#1c2126] w-[40px]">
+          <tr className="bg-line">
+            <th className="border border-grid px-2 py-2 text-center font-bold text-ink w-[40px]">
               №
             </th>
-            <th className="border border-[#000] px-2 py-2 text-left font-bold text-[#1c2126] min-w-[150px]">
+            <th className="border border-grid px-2 py-2 text-left font-bold text-ink min-w-[150px]">
               Ім'я
             </th>
             {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => (
               <th
                 key={day}
-                className="border border-[#000] px-1.5 py-2 text-center font-bold text-[#1c2126] min-w-[32px]"
+                className="border border-grid px-1.5 py-2 text-center font-bold text-ink min-w-[32px]"
               >
                 {day}
               </th>
             ))}
-            <th className="border border-[#000] px-2 py-2 text-center font-bold text-[#1c2126] w-[60px]">
+            <th className="border border-grid px-2 py-2 text-center font-bold text-ink w-[60px]">
               Всього
             </th>
           </tr>
@@ -128,24 +128,24 @@ const TimesheetPreview = ({ cityId, cityName, year, month }: TimesheetPreviewPro
         {/* Рядки з працівниками */}
         <tbody>
           {employees.map((employee, index) => (
-            <tr key={employee._id} className="bg-white">
-              <td className="border border-[#000] px-2 py-2 text-center text-[#1c2126]">
+            <tr key={employee._id} className="bg-surface">
+              <td className="border border-grid px-2 py-2 text-center text-ink">
                 {index + 1}
               </td>
-              <td className="border border-[#000] px-2 py-2 text-[#1c2126]">
+              <td className="border border-grid px-2 py-2 text-ink">
                 {employee.fullName}
               </td>
               {employee.hours.map((hours, dayIndex) => (
                 <td
                   key={dayIndex}
-                  className={`border border-[#000] px-1.5 py-2 text-center ${
-                    hours === null ? 'bg-[#f5f5f5] text-[#999]' : 'text-[#1c2126]'
+                  className={`border border-grid px-1.5 py-2 text-center ${
+                    hours === null ? 'bg-bg text-subtle' : 'text-ink'
                   }`}
                 >
                   {hours ?? '—'}
                 </td>
               ))}
-              <td className="border border-[#000] px-2 py-2 text-center font-bold text-[#1c2126] bg-[#f9f9f9]">
+              <td className="border border-grid px-2 py-2 text-center font-bold text-ink bg-surface-2">
                 {employee.totalHours}
               </td>
             </tr>

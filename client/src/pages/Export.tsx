@@ -1,3 +1,4 @@
+import { ChevronDown, Printer, FileDown } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { getCities, exportCityMonth } from '../api';
 import { City } from '../types';
@@ -76,22 +77,22 @@ const Export = () => {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen">
-        <div className="text-gray-500">Завантаження...</div>
+        <div className="text-muted">Завантаження...</div>
       </div>
     );
   }
 
   return (
-    <div className="bg-[#fafafc] min-h-screen px-4 py-4 md:px-10 md:py-8">
+    <div className="bg-bg min-h-screen px-4 py-4 md:px-10 md:py-8">
       {/* Mobile header */}
       <div className="flex items-center gap-3 md:hidden mb-4">
-        <h1 className="text-[#1c2126] text-lg font-bold">Експорт</h1>
+        <h1 className="text-ink text-lg font-bold">Експорт</h1>
       </div>
 
       {/* Desktop header */}
       <div className="hidden md:block mb-6">
-        <h1 className="text-[#1c2126] text-2xl font-bold">Експорт табелів</h1>
-        <p className="text-[#737a85] text-sm mt-1">Оберіть місто для експорту або друку табелів</p>
+        <h1 className="text-ink text-2xl font-bold">Експорт табелів</h1>
+        <p className="text-muted text-sm mt-1">Оберіть місто для експорту або друку табелів</p>
       </div>
 
       {/* Period picker */}
@@ -99,7 +100,7 @@ const Export = () => {
         <select
           value={currentMonth}
           onChange={(e) => setCurrentMonth(Number(e.target.value))}
-          className="h-9 px-3 bg-white border border-[#e5e8ed] rounded-lg text-sm text-[#1c2126]"
+          className="h-9 px-3 bg-surface border border-line rounded-lg text-sm text-ink"
         >
           {MONTH_NAMES.map((name, i) => (
             <option key={i + 1} value={i + 1}>
@@ -110,7 +111,7 @@ const Export = () => {
         <select
           value={currentYear}
           onChange={(e) => setCurrentYear(Number(e.target.value))}
-          className="h-9 px-3 bg-white border border-[#e5e8ed] rounded-lg text-sm text-[#1c2126]"
+          className="h-9 px-3 bg-surface border border-line rounded-lg text-sm text-ink"
         >
           {yearOptions.map((y) => (
             <option key={y} value={y}>
@@ -123,24 +124,22 @@ const Export = () => {
       {/* City cards */}
       <div className="flex flex-col gap-3">
         {cities.map((city) => (
-          <div key={city._id} className="bg-white border border-[#e5e8ed] rounded-xl overflow-hidden">
+          <div key={city._id} className="bg-surface border border-line rounded-xl overflow-hidden">
             {/* Card header */}
             <div className="flex items-center gap-3 p-4">
               {/* Expand button */}
               <button
                 type="button"
                 onClick={() => toggleExpand(city._id)}
-                className="flex items-center justify-center size-8 rounded-lg bg-[#fafafc] border border-[#e5e8ed] text-[#737a85] hover:bg-[#f0f0f0] transition-colors shrink-0"
+                className="flex items-center justify-center size-8 rounded-lg bg-surface-2 border border-line text-muted hover:bg-surface-3 transition-colors shrink-0"
                 aria-label={expanded[city._id] ? 'Згорнути' : 'Розгорнути'}
               >
-                <span className={`text-sm transition-transform ${expanded[city._id] ? 'rotate-180' : ''}`}>
-                  ▼
-                </span>
+                <ChevronDown className={`w-4 h-4 transition-transform ${expanded[city._id] ? 'rotate-180' : ''}`} aria-hidden />
               </button>
 
               {/* City name */}
               <div className="flex-1">
-                <h2 className="text-[#1c2126] text-base font-semibold">{city.name}</h2>
+                <h2 className="text-ink text-base font-semibold">{city.name}</h2>
               </div>
 
               {/* Action buttons */}
@@ -151,9 +150,10 @@ const Export = () => {
                     e.stopPropagation();
                     handlePrint(city._id, city.name);
                   }}
-                  className="flex items-center gap-2 px-4 h-9 bg-white border border-[#e5e8ed] rounded-lg text-[#1c2126] text-sm font-medium hover:bg-[#fafafc] transition-colors"
+                  aria-label="Друк"
+                  className="flex items-center gap-2 px-4 h-9 bg-surface border border-line rounded-lg text-ink text-sm font-medium hover:bg-surface-2 transition-colors"
                 >
-                  <span>🖨️</span>
+                  <Printer className="w-4 h-4" aria-hidden />
                   <span className="hidden sm:inline">Друк</span>
                 </button>
                 <button
@@ -162,9 +162,10 @@ const Export = () => {
                     e.stopPropagation();
                     handleExport(city._id, city.name);
                   }}
-                  className="flex items-center gap-2 px-4 h-9 bg-[#21ba6b] rounded-lg text-white text-sm font-medium hover:bg-[#1da55e] transition-colors"
+                  aria-label="Експорт в Excel"
+                  className="flex items-center gap-2 px-4 h-9 bg-primary rounded-lg text-white text-sm font-medium hover:bg-primary-hover transition-colors"
                 >
-                  <span>📥</span>
+                  <FileDown className="w-4 h-4" aria-hidden />
                   <span className="hidden sm:inline">Експорт</span>
                 </button>
               </div>
@@ -172,7 +173,7 @@ const Export = () => {
 
             {/* Expandable content */}
             {expanded[city._id] && (
-              <div className="border-t border-[#e5e8ed] p-4 bg-[#fafafc]">
+              <div className="border-t border-line p-4 bg-surface-2">
                 <TimesheetPreview
                   cityId={city._id}
                   cityName={city.name}
@@ -187,7 +188,7 @@ const Export = () => {
 
       {cities.length === 0 && (
         <div className="text-center py-12">
-          <p className="text-[#737a85] text-sm">Немає міст для відображення</p>
+          <p className="text-muted text-sm">Немає міст для відображення</p>
         </div>
       )}
     </div>

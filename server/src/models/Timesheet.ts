@@ -16,6 +16,9 @@ export interface ITimesheet extends Document {
   days: ITimesheetDay[];
   // Ставка за годину саме для цього місця і місяця; null — ще не задана.
   hourlyRate: number | null;
+  // Позиція рядка на оригінальному аркуші (зі скану); за нею впорядковується
+  // зведений табель міста. null — табель створено не з аркуша.
+  sheetOrder: number | null;
   updatedAt: Date;
 }
 
@@ -63,6 +66,10 @@ const TimesheetSchema = new Schema<ITimesheet>({
     type: Number,
     default: null,
     min: 0,
+  },
+  sheetOrder: {
+    type: Number,
+    default: null,
   },
   updatedAt: {
     type: Date,

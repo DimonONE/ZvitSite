@@ -8,8 +8,11 @@ import {
   parseCitySheetText,
   MANUAL_CITY_SHEET_PROMPT,
   ParsedCitySheet,
+  buildManualRecheckPrompt,
+  parseRecheckText,
+  RecheckRowInput,
 } from '../services/aiCitySheetParser';
-import { namesLooselyMatch, findBestNameMatch } from '../utils/nameMatch';
+import { namesLooselyMatch, findBestNameMatch, normalizeName } from '../utils/nameMatch';
 
 // ---- КРОК 1: preview -----------------------------------------------------
 // Розпізнає фото і повертає таблицю "як буде імпортовано" (точно в тому
@@ -72,6 +75,52 @@ export const previewCitySheetText = async (req: Request, res: Response) => {
       details: error instanceof Error ? error.message : String(error),
     });
   }
+};
+
+// ---- Перевірка рядків, що не зійшлися (ручний режим) ----------------------
+// Клієнт надсилає імена всіх рядків прев'ю (щоб вказати сусідів) і ті рядки,
+// де сума днів ≠ «Hod. celkem». Повертаємо промпт для другого проходу.
+export const getManualRecheckPrompt = (req: Request, res: Response) => {
+  const { names, rows } = req.body as { names?: unknown; rows?: unknown };
+  if (!Array.isArray(names) || !Array.isArray(rows) || rows.length === 0) {
+    return res.status(400).json({ error: 'names and rows are required' });
+  }
+  const cleanNames = names.map((n) => String(n ?? ''));
+  const cleanRows: RecheckRowInput[] = rows.map((r: any) => ({
+    name: String(r?.name ?? ''),
+    hours: Array.isArray(r?.hours)
+      ? r.hours.map((h: unknown) => (typeof h === 'number' && Number.isFinite(h) ? h : null))
+      : [],
+    total: typeof r?.total === 'number' && Number.isFinite(r.total) ? r.total : null,
+  }));
+  res.json({ prompt: buildManualRecheckPrompt(cleanNames, cleanRows) });
+};
+
+// Розбирає відповідь нейронки на промпт перевірки і зіставляє кожен рядок
+// з рядком прев'ю: спершу точний збіг імені, потім «схожий».
+export const parseManualRecheck = (req: Request, res: Response) => {
+  const { text, names, totalDays } = req.body as { text?: unknown; names?: unknown; totalDays?: unknown };
+  if (typeof text !== 'string' || !text.trim() || !Array.isArray(names)) {
+    return res.status(400).json({ error: 'text and names are required' });
+  }
+  let parsed;
+  try {
+    parsed = parseRecheckText(text, Number(totalDays));
+  } catch (error) {
+    return res.status(422).json({
+      error: 'Invalid AI response',
+      details: error instanceof Error ? error.message : String(error),
+    });
+  }
+  const candidates = names.map((n) => String(n ?? ''));
+  const used = new Set<number>();
+  const rows = parsed.map((row) => {
+    let index = candidates.findIndex((n, i) => !used.has(i) && normalizeName(n) === normalizeName(row.name));
+    if (index === -1) index = candidates.findIndex((n, i) => !used.has(i) && namesLooselyMatch(n, row.name));
+    if (index !== -1) used.add(index);
+    return { ...row, index };
+  });
+  res.json({ rows });
 };
 
 const sendPreview = async (
@@ -211,7 +260,7 @@ export const confirmCitySheetImport = async (req: Request, res: Response) => {
     const saved: Array<{ employeeId: string; employeeName: string; totalHours: number; created: boolean }> = [];
     let skipped = 0;
 
-    for (const row of rows) {
+    for (const [sheetOrder, row] of rows.entries()) {
       if (row.skip) {
         skipped++;
         continue;
@@ -247,7 +296,7 @@ export const confirmCitySheetImport = async (req: Request, res: Response) => {
 
       await Timesheet.findOneAndUpdate(
         { employeeId: employee._id, cityId: city._id, year, month },
-        { days: mergedDays, updatedAt: new Date() },
+        { days: mergedDays, sheetOrder, updatedAt: new Date() },
         { upsert: true }
       );
 

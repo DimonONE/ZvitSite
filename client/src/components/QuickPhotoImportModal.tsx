@@ -1,3 +1,4 @@
+import { AlertTriangle, Ban, Camera, RefreshCw, Check, CheckCircle2, ChevronRight, ClipboardCopy, FileDown, Loader2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   previewCitySheetPhoto,
@@ -6,6 +7,8 @@ import {
   confirmCitySheetImport,
   getCityEmployees,
   exportCityMonth,
+  getManualRecheckPrompt,
+  parseManualRecheck,
   CitySheetPreviewResult,
   CitySheetConfirmResult,
   CitySheetConfirmRow,
@@ -63,6 +66,14 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
   const [showPrompt, setShowPrompt] = useState(false);
   const [promptCopied, setPromptCopied] = useState(false);
 
+  // Другий прохід: перепитати нейронку лише про рядки, що не зійшлися з «Всього».
+  const [recheckOpen, setRecheckOpen] = useState(false);
+  const [recheckPrompt, setRecheckPrompt] = useState('');
+  const [recheckText, setRecheckText] = useState('');
+  const [recheckBusy, setRecheckBusy] = useState(false);
+  const [recheckCopied, setRecheckCopied] = useState(false);
+  const [recheckMessage, setRecheckMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+
   // Якщо фото розпізналось як вже існуюче місце — підвантажуємо його
   // працівників, щоб можна було вручну прив'язати рядок до когось із них
   // замість створення нового. Для нового місця (якого ще нема в базі)
@@ -109,6 +120,10 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
   const applyPreview = (data: CitySheetPreviewResult) => {
     setPreview(data);
     setDrafts({});
+    setRecheckOpen(false);
+    setRecheckPrompt('');
+    setRecheckText('');
+    setRecheckMessage(null);
     // Місце береться автоматично з фото: якщо таке вже є в базі —
     // береться його точна назва з бази, інакше — те, що розпізналось.
     setCityName(data.resolvedCity?.name || data.detectedCityName || '');
@@ -236,6 +251,93 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
     !r.skip && r.photoTotal !== null && Math.abs(r.photoTotal - r.totalHours) > 0.001;
   const mismatchCount = rows.filter(isMismatch).length;
 
+  const copyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // Збирає промпт лише для підсвічених рядків і одразу копіює його.
+  const handleBuildRecheck = async () => {
+    const bad = rows.filter(isMismatch);
+    if (bad.length === 0) return;
+    setRecheckBusy(true);
+    setRecheckMessage(null);
+    try {
+      const res = await getManualRecheckPrompt(
+        rows.map((r) => r.recognizedName),
+        bad.map((r) => ({ name: r.recognizedName, hours: r.hours, total: r.photoTotal }))
+      );
+      setRecheckPrompt(res.data.prompt);
+      setRecheckText('');
+      setRecheckOpen(true);
+      if (await copyText(res.data.prompt)) {
+        setRecheckCopied(true);
+        setTimeout(() => setRecheckCopied(false), 2000);
+      }
+    } catch (err) {
+      console.error('Failed to build recheck prompt:', err);
+      setRecheckMessage({ kind: 'error', text: 'Не вдалося підготувати промпт. Спробуйте ще раз.' });
+    } finally {
+      setRecheckBusy(false);
+    }
+  };
+
+  // Підставляє перечитані рядки в таблицю; решта правок користувача лишається.
+  const handleApplyRecheck = async () => {
+    if (!recheckText.trim() || !preview) return;
+    setRecheckBusy(true);
+    setRecheckMessage(null);
+    try {
+      const res = await parseManualRecheck(
+        recheckText,
+        rows.map((r) => r.recognizedName),
+        preview.totalDays
+      );
+      const found = res.data.rows.filter((r) => r.index >= 0 && r.index < rows.length);
+      if (found.length === 0) {
+        setRecheckMessage({ kind: 'error', text: 'У відповіді не знайшлося жодного рядка з таблиці — перевірте імена.' });
+        return;
+      }
+      const next = [...rows];
+      for (const r of found) {
+        // Порожня відповідь по клітинках (нейронка не переписала рядок) не
+        // повинна стерти вже розпізнані години — тоді беремо лише підсумок.
+        const empty = r.hours.every((h) => h === null);
+        const hours = empty
+          ? next[r.index].hours
+          : Array.from({ length: next[r.index].hours.length }, (_, i) => r.hours[i] ?? null);
+        next[r.index] = {
+          ...next[r.index],
+          hours,
+          totalHours: hours.reduce<number>((sum, h) => sum + (h ?? 0), 0),
+          photoTotal: r.total ?? next[r.index].photoTotal,
+        };
+      }
+      setRows(next);
+      setDrafts({});
+      const stillBad = next.filter(isMismatch).length;
+      setRecheckText('');
+      setRecheckMessage({
+        kind: 'ok',
+        text:
+          `Оновлено рядків: ${found.length}. ` +
+          (stillBad === 0
+            ? 'Тепер усі суми збігаються з фото.'
+            : `Ще не збігаються: ${stillBad} — можна перепитати ще раз або виправити вручну.`),
+      });
+      if (stillBad === 0) setRecheckOpen(false);
+    } catch (err) {
+      console.error('Failed to apply recheck:', err);
+      setRecheckMessage({ kind: 'error', text: 'Не вдалося розібрати відповідь. Вставте її повністю — це має бути JSON.' });
+    } finally {
+      setRecheckBusy(false);
+    }
+  };
+
   // Два рядки на одного працівника → другий перезапише перший.
   const idCounts = new Map<string, number>();
   rows.forEach((r) => {
@@ -244,23 +346,43 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
   const isDuplicate = (r: EditableRow) => !r.skip && !!r.employeeId && (idCounts.get(r.employeeId) || 0) > 1;
   const hasDuplicates = rows.some(isDuplicate);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px] px-4"
+      onClick={onClose}
+    >
       <div
-        className="bg-white rounded-2xl w-full max-w-4xl p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="quick-import-title"
+        className="bg-surface border border-line shadow-xl rounded-2xl w-full max-w-4xl p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-[#1c2126] text-lg font-bold">📷 Завантажити фото табеля</h2>
-          <button onClick={onClose} className="text-[#737a85] text-xl leading-none">×</button>
+          <h2 id="quick-import-title" className="text-ink text-lg font-bold flex items-center gap-2">
+            <Camera className="w-5 h-5 text-primary" aria-hidden /> Завантажити фото табеля
+          </h2>
+          <button
+            onClick={onClose}
+            aria-label="Закрити"
+            className="w-9 h-9 -mr-2 flex items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink transition-colors"
+          >
+            <X className="w-5 h-5" aria-hidden />
+          </button>
         </div>
 
         {step === 'upload' && (
           <>
-            <div className="flex bg-[#f5f6f8] rounded-lg p-1 gap-1">
+            <div className="flex bg-surface-2 rounded-lg p-1 gap-1">
               {([
-                ['photo', '📷 Фото'],
-                ['text', '📋 Вставити відповідь ІІ'],
+                ['photo', 'Фото'],
+                ['text', 'Вставити відповідь ШІ'],
               ] as const).map(([value, label]) => (
                 <button
                   key={value}
@@ -269,8 +391,8 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
                     setMode(value);
                     setError(null);
                   }}
-                  className={`flex-1 h-9 rounded-md text-sm font-semibold ${
-                    mode === value ? 'bg-white text-[#1c2126] shadow-sm' : 'text-[#737a85]'
+                  className={`flex-1 h-9 rounded-md text-sm font-semibold transition-colors ${
+                    mode === value ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
                   }`}
                 >
                   {label}
@@ -282,7 +404,7 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
 
         {step === 'upload' && mode === 'text' && (
           <>
-            <ol className="text-[#737a85] text-sm list-decimal pl-5 flex flex-col gap-1">
+            <ol className="text-muted text-sm list-decimal pl-5 flex flex-col gap-1">
               <li>Скопіюйте промпт нижче.</li>
               <li>
                 Відкрийте будь-яку безкоштовну нейронку (ChatGPT, Gemini, Claude тощо), прикріпіть
@@ -291,22 +413,25 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
               <li>Скопіюйте її відповідь повністю і вставте в поле нижче.</li>
             </ol>
 
-            <div className="border border-[#e5e8ed] rounded-lg">
-              <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#f5f6f8] rounded-t-lg">
+            <div className="border border-line rounded-lg">
+              <div className="flex items-center justify-between gap-2 px-3 py-2 bg-surface-2 rounded-t-lg">
                 <button
                   type="button"
                   onClick={() => setShowPrompt((v) => !v)}
-                  className="text-sm font-semibold text-[#1c2126]"
+                  className="text-sm font-semibold text-ink flex items-center gap-1 hover:text-primary transition-colors"
+                  aria-expanded={showPrompt}
                 >
-                  {showPrompt ? '▾' : '▸'} Промпт для нейронки
+                  <ChevronRight className={`w-4 h-4 transition-transform ${showPrompt ? 'rotate-90' : ''}`} aria-hidden />
+                  Промпт для нейронки
                 </button>
                 <button
                   type="button"
                   onClick={handleCopyPrompt}
                   disabled={!manualPrompt}
-                  className="h-8 px-3 rounded-md bg-[#21ba6b] text-white text-xs font-semibold disabled:opacity-40"
+                  className="h-8 px-3 rounded-md bg-primary hover:bg-primary-hover transition-colors text-white text-xs font-semibold disabled:opacity-40 flex items-center gap-1.5"
                 >
-                  {promptCopied ? '✓ Скопійовано' : '📋 Копіювати промпт'}
+                  {promptCopied ? <Check className="w-3.5 h-3.5" aria-hidden /> : <ClipboardCopy className="w-3.5 h-3.5" aria-hidden />}
+                  {promptCopied ? 'Скопійовано' : 'Копіювати промпт'}
                 </button>
               </div>
               {showPrompt && (
@@ -314,7 +439,7 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
                   readOnly
                   value={manualPrompt || 'Завантаження...'}
                   onFocus={(e) => e.target.select()}
-                  className="w-full h-48 p-3 text-xs font-mono text-[#1c2126] bg-white rounded-b-lg resize-y outline-none"
+                  className="w-full h-48 p-3 text-xs font-mono text-ink bg-surface rounded-b-lg resize-y outline-none"
                 />
               )}
             </div>
@@ -323,15 +448,16 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
               value={aiText}
               onChange={(e) => setAiText(e.target.value)}
               placeholder='Вставте сюди відповідь нейронки — JSON вигляду { "cityName": ..., "date": ..., "rows": [...] }'
-              className="w-full h-40 p-3 text-xs font-mono bg-[#fafafc] border border-[#e5e8ed] rounded-lg resize-y"
+              className="w-full h-40 p-3 text-xs font-mono bg-surface-2 border border-line rounded-lg resize-y"
             />
             <button
               type="button"
               onClick={handleTextSubmit}
               disabled={uploading || !aiText.trim()}
-              className="h-11 rounded-lg text-sm font-semibold bg-[#21ba6b] text-white disabled:opacity-40"
+              className="h-11 rounded-lg text-sm font-semibold bg-primary hover:bg-primary-hover transition-colors text-white disabled:opacity-40 flex items-center justify-center gap-2"
             >
-              {uploading ? '⏳ Обробляємо...' : 'Показати прев\'ю'}
+              {uploading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden />}
+              {uploading ? 'Обробляємо...' : 'Показати прев\'ю'}
             </button>
             {error && <p className="text-red-600 text-xs">{error}</p>}
           </>
@@ -339,17 +465,18 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
 
         {step === 'upload' && mode === 'photo' && (
           <>
-            <p className="text-[#737a85] text-sm">
+            <p className="text-muted text-sm">
               Сфотографуйте зведений табель по місту — місце, місяць і кожного працівника
               програма визначить сама з фото. Спочатку покажемо прев'ю для перевірки — у базу
               нічого не запишеться, поки ви не підтвердите.
             </p>
             <label
               className={`h-11 flex items-center justify-center gap-2 rounded-lg text-sm font-semibold cursor-pointer ${
-                uploading ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-[#21ba6b] text-white'
+                uploading ? 'bg-surface-3 text-subtle cursor-not-allowed' : 'bg-primary hover:bg-primary-hover transition-colors text-white'
               }`}
             >
-              {uploading ? '⏳ Розпізнаємо фото...' : '📷 Обрати фото та завантажити'}
+              {uploading ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Camera className="w-4 h-4" aria-hidden />}
+              {uploading ? 'Розпізнаємо фото...' : 'Обрати фото та завантажити'}
               <input
                 ref={inputRef}
                 type="file"
@@ -366,25 +493,25 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
 
         {step === 'preview' && preview && (
           <div className="flex flex-col gap-4">
-            <div className="bg-[#f2fbf6] border border-[#cdeedd] rounded-lg p-3 text-sm text-[#1c2126]">
+            <div className="bg-primary-soft border border-primary-line rounded-lg p-3 text-sm text-ink">
               Розпізнано за <strong>{monthLabel(preview.year, preview.month)}</strong>
             </div>
 
             <div className="flex items-center gap-2">
-              <label className="text-sm font-semibold text-[#1c2126] shrink-0">Місце:</label>
+              <label className="text-sm font-semibold text-ink shrink-0">Місце:</label>
               <input
                 value={cityName}
                 onChange={(e) => setCityName(e.target.value)}
                 placeholder="Не вдалось розпізнати — введіть вручну"
-                className="bg-[#fafafc] border border-[#e5e8ed] h-9 px-2 rounded-lg text-sm flex-1"
+                className="bg-surface-2 border border-line h-9 px-2 rounded-lg text-sm flex-1"
               />
               {isNewCity && (
-                <span className="text-[10px] text-[#21ba6b] font-semibold whitespace-nowrap shrink-0">
+                <span className="text-[10px] text-primary font-semibold whitespace-nowrap shrink-0">
                   нове, буде створено
                 </span>
               )}
             </div>
-            <p className="text-xs text-[#737a85] -mt-2">
+            <p className="text-xs text-muted -mt-2">
               Визначається автоматично з фото. Виправте тут, тільки якщо розпізнавання
               помилилось у назві — вибирати зі списку не потрібно.
             </p>
@@ -394,7 +521,7 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
               </p>
             )}
 
-            <p className="text-xs text-[#737a85]">
+            <p className="text-xs text-muted">
               Перевірте таблицю нижче — вона точно у тому вигляді, у якому піде в Excel.
               Виправте помилки розпізнавання прямо тут, приберіть зайві рядки або прив'яжіть
               їх до вже існуючих працівників. Нічого не буде збережено, поки ви не натиснете
@@ -402,32 +529,91 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
             </p>
 
             {mismatchCount > 0 && (
-              <div className="bg-amber-50 border border-amber-300 rounded-lg p-3 text-xs text-amber-800">
-                ⚠ У <strong>{mismatchCount}</strong> рядках сума днів не збігається з підсумком на фото
+              <div className="bg-amber-50 border border-amber-300 rounded-lg p-3 text-xs text-amber-800 flex gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden />
+                <span>У <strong>{mismatchCount}</strong> рядках сума днів не збігається з підсумком на фото
                 (підсвічено). Швидше за все, якісь клітинки розпізнано як «x» або з іншим числом.
                 У колонці «Всього» показано, що написано на фото, — знайдіть і виправте день.
+                </span>
               </div>
             )}
+            {mismatchCount > 0 && (
+              <div className="border border-line rounded-lg p-3 flex flex-col gap-2.5 bg-surface-2">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:justify-between">
+                  <p className="text-xs text-muted">
+                    Попросіть нейронку перечитати тільки ці рядки: скопіюйте промпт, надішліть його{' '}
+                    <strong className="text-ink">разом із тим самим фото</strong> і вставте відповідь нижче.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleBuildRecheck}
+                    disabled={recheckBusy}
+                    className="h-9 px-3 rounded-lg bg-primary hover:bg-primary-hover transition-colors text-white text-xs font-semibold disabled:opacity-40 flex items-center justify-center gap-1.5 shrink-0"
+                  >
+                    {recheckCopied ? <Check className="w-3.5 h-3.5" aria-hidden /> : <RefreshCw className="w-3.5 h-3.5" aria-hidden />}
+                    {recheckCopied ? 'Промпт скопійовано' : `Перепровірити рядки з помилками (${mismatchCount})`}
+                  </button>
+                </div>
+                {recheckOpen && (
+                  <>
+                    <details className="text-xs">
+                      <summary className="cursor-pointer text-muted hover:text-ink">Показати промпт (якщо не скопіювався)</summary>
+                      <textarea
+                        readOnly
+                        value={recheckPrompt}
+                        onFocus={(e) => e.currentTarget.select()}
+                        className="mt-2 w-full h-32 border border-line rounded-lg p-2 font-mono text-[11px]"
+                      />
+                    </details>
+                    <textarea
+                      value={recheckText}
+                      onChange={(e) => setRecheckText(e.target.value)}
+                      placeholder='Вставте сюди відповідь нейронки ({"rows": [...]})'
+                      className="w-full h-28 border border-line rounded-lg p-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleApplyRecheck}
+                      disabled={recheckBusy || !recheckText.trim()}
+                      className="h-9 rounded-lg bg-surface border border-line hover:bg-surface-3 transition-colors text-ink text-xs font-semibold disabled:opacity-40 flex items-center justify-center gap-1.5"
+                    >
+                      {recheckBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden />}
+                      Підставити перечитані рядки
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+            {recheckMessage && (
+              <p
+                role="status"
+                className={`text-xs ${recheckMessage.kind === 'ok' ? 'text-primary' : 'text-red-600'}`}
+              >
+                {recheckMessage.text}
+              </p>
+            )}
             {hasDuplicates && (
-              <div className="bg-red-50 border border-red-300 rounded-lg p-3 text-xs text-red-700">
-                ⛔ Два рядки прив'язані до одного працівника — другий перезаписав би години першого.
+              <div className="bg-red-50 border border-red-300 rounded-lg p-3 text-xs text-red-700 flex gap-2" role="alert">
+                <Ban className="w-4 h-4 shrink-0" aria-hidden />
+                <span>Два рядки прив'язані до одного працівника — другий перезаписав би години першого.
                 Змініть «Прив'язку» (наприклад, на «+ новий працівник») або пропустіть зайвий рядок.
+                </span>
               </div>
             )}
 
-            <div className="overflow-x-auto border border-[#e5e8ed] rounded-lg">
+            <div className="overflow-x-auto border border-line rounded-lg">
               <table className="text-xs border-collapse w-full">
                 <thead>
-                  <tr className="bg-[#f5f6f8]">
-                    <th className="sticky left-0 bg-[#f5f6f8] p-2 text-left border-b border-[#e5e8ed] min-w-[160px]">Ім'я</th>
+                  <tr className="bg-surface-2">
+                    <th className="sticky left-0 bg-surface-2 p-2 text-left border-b border-line min-w-[160px]">Ім'я</th>
                     {Array.from({ length: preview.totalDays }, (_, i) => (
-                      <th key={i} className="p-1 border-b border-[#e5e8ed] w-9 text-center font-normal text-[#737a85]">
+                      <th key={i} className="p-1 border-b border-line w-9 text-center font-normal text-muted">
                         {i + 1}
                       </th>
                     ))}
-                    <th className="p-2 border-b border-[#e5e8ed] text-center min-w-[70px]">Всього</th>
-                    <th className="p-2 border-b border-[#e5e8ed] text-center min-w-[90px]">Прив'язка</th>
-                    <th className="p-2 border-b border-[#e5e8ed] text-center">—</th>
+                    <th className="p-2 border-b border-line text-center min-w-[70px]">Всього</th>
+                    <th className="p-2 border-b border-line text-center min-w-[90px]">Прив'язка</th>
+                    <th className="p-2 border-b border-line text-center">—</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -436,16 +622,16 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
                     const dup = isDuplicate(row);
                     return (
                     <tr key={rIdx} className={`${row.skip ? 'opacity-40' : ''} ${bad ? 'bg-amber-50' : ''}`}>
-                      <td className="sticky left-0 bg-white p-1 border-b border-[#e5e8ed]">
+                      <td className="sticky left-0 bg-surface p-1 border-b border-line">
                         <input
                           value={row.recognizedName}
                           onChange={(e) => updateRow(rIdx, { recognizedName: e.target.value })}
                           disabled={row.skip}
-                          className="w-full bg-[#fafafc] border border-[#e5e8ed] rounded px-1.5 py-1 text-xs"
+                          className="w-full bg-surface-2 border border-line rounded px-1.5 py-1 text-xs"
                         />
                       </td>
                       {row.hours.map((h, dIdx) => (
-                        <td key={dIdx} className="p-0.5 border-b border-[#e5e8ed]">
+                        <td key={dIdx} className="p-0.5 border-b border-line">
                           <input
                             inputMode="decimal"
                             value={drafts[`${rIdx}:${dIdx}`] ?? (h ?? '')}
@@ -464,12 +650,12 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
                             }}
                             disabled={row.skip}
                             placeholder="x"
-                            className="w-9 text-center bg-[#fafafc] border border-[#e5e8ed] rounded py-1 text-xs"
+                            className="w-9 text-center bg-surface-2 border border-line rounded py-1 text-xs"
                           />
                         </td>
                       ))}
                       <td
-                        className={`p-1 border-b border-[#e5e8ed] text-center font-semibold ${
+                        className={`p-1 border-b border-line text-center font-semibold ${
                           bad ? 'text-red-600' : ''
                         }`}
                       >
@@ -480,13 +666,13 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
                           </div>
                         )}
                       </td>
-                      <td className="p-1 border-b border-[#e5e8ed]">
+                      <td className="p-1 border-b border-line">
                         <select
                           value={row.employeeId}
                           onChange={(e) => updateRow(rIdx, { employeeId: e.target.value })}
                           disabled={row.skip}
-                          className={`w-full bg-[#fafafc] border rounded px-1 py-1 text-[11px] ${
-                            dup ? 'border-red-500' : 'border-[#e5e8ed]'
+                          className={`w-full bg-surface-2 border rounded px-1 py-1 text-[11px] ${
+                            dup ? 'border-red-500' : 'border-line'
                           }`}
                         >
                           <option value="">+ новий працівник</option>
@@ -495,11 +681,11 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
                           ))}
                         </select>
                       </td>
-                      <td className="p-1 border-b border-[#e5e8ed] text-center">
+                      <td className="p-1 border-b border-line text-center">
                         <button
                           type="button"
                           onClick={() => updateRow(rIdx, { skip: !row.skip })}
-                          className="text-[#737a85] text-xs underline"
+                          className="text-muted text-xs underline"
                         >
                           {row.skip ? 'повернути' : 'пропустити'}
                         </button>
@@ -511,7 +697,7 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
               </table>
             </div>
 
-            <p className="text-xs text-[#737a85]">
+            <p className="text-xs text-muted">
               Буде збережено рядків: <strong>{activeRowsCount}</strong>, з них нових працівників
               створиться: <strong>{newEmployeesCount}</strong>.
             </p>
@@ -525,16 +711,17 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
                   setPreview(null);
                   setRows([]);
                 }}
-                className="flex-1 bg-white border border-[#e5e8ed] h-10 rounded-lg text-sm font-semibold text-[#737a85]"
+                className="flex-1 bg-surface border border-line h-10 rounded-lg text-sm font-semibold text-muted"
               >
                 ← Переробити знімок
               </button>
               <button
                 onClick={handleConfirm}
                 disabled={!canConfirm || activeRowsCount === 0 || saving || hasDuplicates}
-                className="flex-[2] bg-[#21ba6b] h-10 rounded-lg text-sm font-semibold text-white disabled:opacity-40"
+                className="flex-[2] bg-primary hover:bg-primary-hover transition-colors h-10 rounded-lg text-sm font-semibold text-white disabled:opacity-40 flex items-center justify-center gap-2"
               >
-                {saving ? '⏳ Зберігаємо...' : '✓ Підтвердити і зберегти'}
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Check className="w-4 h-4" aria-hidden />}
+                {saving ? 'Зберігаємо...' : 'Підтвердити і зберегти'}
               </button>
             </div>
           </div>
@@ -542,44 +729,44 @@ const QuickPhotoImportModal = ({ onClose, onDataChanged }: QuickPhotoImportModal
 
         {step === 'saved' && saved && (
           <div className="flex flex-col gap-4">
-            <div className="bg-[#f2fbf6] border border-[#cdeedd] rounded-lg p-3 text-sm text-[#1c2126]">
+            <div className="bg-primary-soft border border-primary-line rounded-lg p-3 text-sm text-ink">
               Збережено за <strong>{monthLabel(saved.year, saved.month)}</strong> · місце{' '}
               <strong>{saved.cityName}</strong>
               {saved.cityCreated && (
-                <span className="ml-1.5 text-[10px] text-[#21ba6b] font-semibold">НОВЕ МІСЦЕ</span>
+                <span className="ml-1.5 text-[10px] text-primary font-semibold">НОВЕ МІСЦЕ</span>
               )}
             </div>
             <div>
-              <h3 className="text-[#1c2126] text-sm font-semibold mb-2">
-                ✅ Збережено ({saved.saved.length})
+              <h3 className="text-ink text-sm font-semibold mb-2 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-primary" aria-hidden /> Збережено ({saved.saved.length})
               </h3>
               <div className="flex flex-col gap-1.5">
                 {saved.saved.map((s) => (
-                  <div key={s.employeeId} className="flex justify-between text-sm bg-[#fafafc] rounded-lg px-3 py-2">
-                    <span className="text-[#1c2126]">
+                  <div key={s.employeeId} className="flex justify-between text-sm bg-surface-2 rounded-lg px-3 py-2">
+                    <span className="text-ink">
                       {s.employeeName}
-                      {s.created && <span className="ml-1.5 text-[10px] text-[#21ba6b] font-semibold">НОВИЙ</span>}
+                      {s.created && <span className="ml-1.5 text-[10px] text-primary font-semibold">НОВИЙ</span>}
                     </span>
-                    <span className="text-[#737a85]">{s.totalHours} год</span>
+                    <span className="text-muted">{s.totalHours} год</span>
                   </div>
                 ))}
               </div>
             </div>
             {saved.skipped > 0 && (
-              <p className="text-xs text-[#737a85]">Пропущено рядків: {saved.skipped}</p>
+              <p className="text-xs text-muted">Пропущено рядків: {saved.skipped}</p>
             )}
             <div className="flex gap-2.5 pt-2">
               <button
                 onClick={onClose}
-                className="flex-1 bg-white border border-[#e5e8ed] h-10 rounded-lg text-sm font-semibold text-[#737a85]"
+                className="flex-1 bg-surface border border-line h-10 rounded-lg text-sm font-semibold text-muted hover:bg-surface-2 hover:text-ink transition-colors"
               >
                 Закрити
               </button>
               <button
                 onClick={handleDownload}
-                className="flex-1 bg-[#21ba6b] h-10 rounded-lg text-sm font-semibold text-white"
+                className="flex-1 bg-primary hover:bg-primary-hover transition-colors h-10 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2"
               >
-                ⬇ Excel по місту
+                <FileDown className="w-4 h-4" aria-hidden /> Excel по місту
               </button>
             </div>
           </div>

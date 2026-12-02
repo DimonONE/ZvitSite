@@ -157,6 +157,27 @@ export const getManualCitySheetPrompt = () =>
 export const previewCitySheetText = (text: string) =>
   api.post<CitySheetPreviewResult>('/cities/import-city-sheet-text', { text });
 
+// Другий прохід ручного режиму: промпт лише для рядків, що не зійшлися з
+// підсумком на фото, і розбір відповіді (index — позиція в names, -1 = не знайдено).
+export interface RecheckRowPayload {
+  name: string;
+  hours: (number | null)[];
+  total: number | null;
+}
+
+export interface RecheckResultRow {
+  name: string;
+  hours: (number | null)[];
+  total: number | null;
+  index: number;
+}
+
+export const getManualRecheckPrompt = (names: string[], rows: RecheckRowPayload[]) =>
+  api.post<{ prompt: string }>('/cities/import-city-sheet-recheck-prompt', { names, rows });
+
+export const parseManualRecheck = (text: string, names: string[], totalDays: number) =>
+  api.post<{ rows: RecheckResultRow[] }>('/cities/import-city-sheet-recheck', { text, names, totalDays });
+
 // Крок 2 — користувач підтвердив прев'ю: тільки тепер створюємо
 // працівників, яких не було в базі, і зберігаємо табель за місяць.
 export const confirmCitySheetImport = (data: {

@@ -1,69 +1,67 @@
 import { Link, useLocation } from 'react-router-dom';
+import { Home, Download } from 'lucide-react';
+import ThemeToggle from './ThemeToggle';
 
-const Sidebar = () => {
+interface Props {
+  isDark: boolean;
+  onToggleTheme: () => void;
+}
+
+const menuItems = [
+  { path: '/', label: 'Дашборд', icon: Home },
+  { path: '/export', label: 'Експорт', icon: Download },
+];
+
+const Sidebar = ({ isDark, onToggleTheme }: Props) => {
   const location = useLocation();
 
-  const menuItems = [
-    { path: '/', label: 'Дашборд' },
-    { path: '/export', label: 'Експорт' },
-  ];
-
   return (
-    <aside className="hidden md:flex w-60 h-full bg-white border-r border-[#e5e8ed] flex-col gap-1 pt-6 px-5">
+    <aside className="hidden md:flex w-60 shrink-0 sticky top-0 h-screen bg-surface border-r border-line flex-col gap-1 pt-6 px-4">
       {/* Logo */}
-      <div className="flex items-center gap-2 shrink-0 mb-5">
-        <div className="w-7 h-7 bg-[#21ba6b] rounded-lg shrink-0" />
-        <span className="text-[16px] font-bold text-[#1c2126] whitespace-nowrap">
+      <div className="flex items-center gap-2.5 shrink-0 mb-6 px-2">
+        <div className="w-8 h-8 bg-primary rounded-lg shrink-0 flex items-center justify-center text-white text-sm font-bold">
+          M
+        </div>
+        <span className="text-[16px] font-bold text-ink whitespace-nowrap tracking-tight">
           S.R.O. Monostav
         </span>
       </div>
 
       {/* Navigation */}
-      <nav className="flex flex-col gap-1">
+      <nav className="flex flex-col gap-1" aria-label="Головне меню">
         {menuItems.map((item) => {
           const isActive = location.pathname === item.path;
+          const Icon = item.icon;
           return (
             <Link
               key={item.path}
               to={item.path}
-              className={`flex items-center gap-2.5 h-10 px-3 rounded-lg transition-colors ${
-                isActive ? 'bg-[#e5f7eb]' : 'hover:bg-gray-50'
+              aria-current={isActive ? 'page' : undefined}
+              className={`flex items-center gap-2.5 h-10 px-3 rounded-lg transition-colors text-[14px] ${
+                isActive
+                  ? 'bg-primary-soft text-primary font-semibold'
+                  : 'text-muted font-medium hover:bg-surface-2 hover:text-ink'
               }`}
             >
-              <span
-                className={`shrink-0 w-1.5 h-1.5 rounded-full ${
-                  isActive ? 'bg-[#21ba6b]' : 'bg-[#d9dee5]'
-                }`}
-              />
-              <span
-                className={`text-[14px] whitespace-nowrap ${
-                  isActive
-                    ? 'font-semibold text-[#21ba6b]'
-                    : 'font-medium text-[#737a85]'
-                }`}
-              >
-                {item.label}
-              </span>
+              <Icon className="w-4 h-4 shrink-0" />
+              <span className="whitespace-nowrap">{item.label}</span>
             </Link>
           );
         })}
       </nav>
 
-      {/* Spacer pushes user block to bottom */}
       <div className="flex-1" />
 
+      <ThemeToggle isDark={isDark} onToggle={onToggleTheme} />
+
       {/* User section */}
-      <div className="flex items-center gap-2.5 h-14 pb-6 shrink-0">
-        <div className="w-9 h-9 rounded-full bg-[#e5f7eb] flex items-center justify-center shrink-0 text-[13px] font-semibold text-[#21ba6b]">
+      <div className="flex items-center gap-2.5 mt-2 py-4 border-t border-line shrink-0 px-2">
+        <div className="w-9 h-9 rounded-full bg-primary-soft flex items-center justify-center shrink-0 text-[13px] font-semibold text-primary">
           ІП
         </div>
-        <div className="flex flex-col gap-0.5 whitespace-nowrap">
-          <span className="text-[13px] font-semibold text-[#1c2126]">
-            Іван Петренко
-          </span>
-          <span className="text-[12px] font-normal text-[#737a85]">
-            Адміністратор
-          </span>
+        <div className="flex flex-col gap-0.5 whitespace-nowrap min-w-0">
+          <span className="text-[13px] font-semibold text-ink truncate">Іван Петренко</span>
+          <span className="text-[12px] text-muted">Адміністратор</span>
         </div>
       </div>
     </aside>

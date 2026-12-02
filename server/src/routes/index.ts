@@ -13,6 +13,8 @@ import {
   previewCitySheetText,
   getManualCitySheetPrompt,
   confirmCitySheetImport,
+  getManualRecheckPrompt,
+  parseManualRecheck,
 } from '../controllers/citySheetController';
 
 const router = Router();
@@ -49,6 +51,8 @@ router.post('/import-city-sheet-photo', photoUpload.single('photo'), previewCity
 // Той самий крок 1 без витрат токенів: відповідь чужої нейронки, вставлена текстом.
 router.get('/import-city-sheet-prompt', getManualCitySheetPrompt);
 router.post('/import-city-sheet-text', previewCitySheetText);
+router.post('/import-city-sheet-recheck-prompt', getManualRecheckPrompt);
+router.post('/import-city-sheet-recheck', parseManualRecheck);
 // Крок 2: користувач підтвердив прев'ю — тільки тепер створюємо
 // працівників, яких не було в базі, і зберігаємо табель.
 router.post('/import-city-sheet-photo/confirm', confirmCitySheetImport);

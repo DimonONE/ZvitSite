@@ -1,16 +1,27 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Home, Download } from 'lucide-react';
+import { Home, Download, Moon, Sun } from 'lucide-react';
+
+interface Props {
+  isDark: boolean;
+  onToggleTheme: () => void;
+}
 
 const mainItems = [
   { path: '/', label: 'Дашборд', icon: Home },
   { path: '/export', label: 'Експорт', icon: Download },
 ];
 
-const MobileBottomNav = () => {
+const itemClass = 'flex-1 flex flex-col items-center justify-center gap-1 min-h-[44px]';
+
+const MobileBottomNav = ({ isDark, onToggleTheme }: Props) => {
   const location = useLocation();
+  const ThemeIcon = isDark ? Sun : Moon;
 
   return (
-    <nav className="fixed left-0 right-0 bottom-0 z-30 bg-white border-t border-[#e5e8ed] flex items-stretch h-[64px] md:hidden">
+    <nav
+      className="fixed left-0 right-0 bottom-0 z-30 bg-surface/95 backdrop-blur border-t border-line flex items-stretch h-[64px] md:hidden pb-[env(safe-area-inset-bottom)] no-print"
+      aria-label="Головне меню"
+    >
       {mainItems.map((item) => {
         const isActive = location.pathname === item.path;
         const Icon = item.icon;
@@ -18,21 +29,25 @@ const MobileBottomNav = () => {
           <Link
             key={item.path}
             to={item.path}
-            className="flex-1 flex flex-col items-center justify-center gap-1"
+            aria-current={isActive ? 'page' : undefined}
+            className={`${itemClass} ${isActive ? 'text-primary' : 'text-subtle'}`}
           >
-            <Icon
-              className={`w-5 h-5 ${isActive ? 'text-[#21ba6b]' : 'text-[#9aa1ab]'}`}
-            />
-            <span
-              className={`text-[11px] ${
-                isActive ? 'font-semibold text-[#21ba6b]' : 'font-medium text-[#737a85]'
-              }`}
-            >
+            <Icon className="w-5 h-5" />
+            <span className={`text-[11px] ${isActive ? 'font-semibold' : 'font-medium text-muted'}`}>
               {item.label}
             </span>
           </Link>
         );
       })}
+      <button
+        type="button"
+        onClick={onToggleTheme}
+        aria-label={isDark ? 'Увімкнути світлу тему' : 'Увімкнути темну тему'}
+        className={`${itemClass} text-subtle`}
+      >
+        <ThemeIcon className="w-5 h-5" />
+        <span className="text-[11px] font-medium text-muted">Тема</span>
+      </button>
     </nav>
   );
 };

@@ -1,3 +1,4 @@
+import { Camera } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getCities, createCity, deleteCity } from '../api';
@@ -89,25 +90,26 @@ const Dashboard = () => {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen">
-        <div className="text-gray-400 text-sm">Завантаження...</div>
+        <div className="text-subtle text-sm">Завантаження...</div>
       </div>
     );
   }
 
   return (
-    <div className="p-6 md:p-10 bg-[#fafafb] min-h-screen">
+    <div className="p-6 md:p-10 bg-bg min-h-screen">
       <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-[26px] font-bold text-gray-900">Мої міста</h1>
-            <p className="text-sm text-gray-500 mt-1">Огляд категорій міст та працівників</p>
+            <h1 className="text-[26px] font-bold text-ink">Мої міста</h1>
+            <p className="text-sm text-muted mt-1">Огляд категорій міст та працівників</p>
           </div>
           <button
             onClick={() => setPhotoModalOpen(true)}
-            className="bg-[#21ba6b] text-white px-5 py-2.5 rounded-lg hover:bg-green-600 transition-colors text-sm font-semibold flex items-center justify-center gap-2 shrink-0"
+            className="bg-primary text-white px-5 py-2.5 rounded-lg hover:bg-primary-hover transition-colors text-sm font-semibold flex items-center justify-center gap-2 shrink-0"
           >
-            📷 Завантажити фото табеля
+            <Camera className="w-4 h-4" aria-hidden />
+            Завантажити фото табеля
           </button>
         </div>
 
@@ -120,8 +122,8 @@ const Dashboard = () => {
 
         {/* Add City inline form */}
         {isAdding && (
-          <div className="bg-white p-5 rounded-2xl border border-gray-200 mb-6">
-            <h2 className="text-base font-semibold text-gray-900 mb-3">Нове місто</h2>
+          <div className="bg-surface p-5 rounded-2xl border border-line mb-6">
+            <h2 className="text-base font-semibold text-ink mb-3">Нове місто</h2>
             <div className="flex flex-col sm:flex-row gap-3">
               <input
                 type="text"
@@ -129,13 +131,13 @@ const Dashboard = () => {
                 onChange={(e) => setNewCityName(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleCreateCity()}
                 placeholder="Назва міста"
-                className="flex-1 px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                className="flex-1 px-4 py-2.5 border border-line rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
                 autoFocus
               />
               <div className="flex gap-2">
                 <button
                   onClick={handleCreateCity}
-                  className="bg-primary text-white px-5 py-2.5 rounded-lg hover:bg-green-600 transition-colors text-sm font-semibold"
+                  className="bg-primary text-white px-5 py-2.5 rounded-lg hover:bg-primary-hover transition-colors text-sm font-semibold"
                 >
                   Зберегти
                 </button>
@@ -144,7 +146,7 @@ const Dashboard = () => {
                     setIsAdding(false);
                     setNewCityName('');
                   }}
-                  className="bg-white text-gray-500 border border-gray-200 px-5 py-2.5 rounded-lg hover:bg-gray-50 transition-colors text-sm font-semibold"
+                  className="bg-surface text-muted border border-line px-5 py-2.5 rounded-lg hover:bg-surface-2 transition-colors text-sm font-semibold"
                 >
                   Скасувати
                 </button>
@@ -164,7 +166,7 @@ const Dashboard = () => {
               <div
                 key={city._id}
                 onClick={() => navigate(`/cities/${city._id}/employees`)}
-                className="bg-white rounded-2xl border border-gray-200 p-5 cursor-pointer hover:border-gray-300 hover:shadow-sm transition-all"
+                className="bg-surface rounded-2xl border border-line p-5 cursor-pointer hover:border-line-strong hover:shadow-sm transition-all"
               >
                 <div className="flex items-start justify-between mb-4">
                   <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${color.bg} ${color.fg}`}>
@@ -177,20 +179,20 @@ const Dashboard = () => {
                         e.stopPropagation();
                         setOpenMenuId(openMenuId === city._id ? null : city._id);
                       }}
-                      className="text-gray-400 hover:text-gray-600 px-1 text-lg leading-none"
+                      className="text-subtle hover:text-muted px-1 text-lg leading-none"
                       aria-label="Опції міста"
                     >
                       •••
                     </button>
 
                     {openMenuId === city._id && (
-                      <div className="absolute right-0 mt-1 w-40 bg-white border border-gray-200 rounded-lg shadow-lg py-1 z-10">
+                      <div className="absolute right-0 mt-1 w-40 bg-surface border border-line rounded-lg shadow-lg py-1 z-10">
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             navigate(`/cities/${city._id}/employees`);
                           }}
-                          className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                          className="w-full text-left px-3 py-2 text-sm text-ink hover:bg-surface-2"
                         >
                           Переглянути
                         </button>
@@ -208,8 +210,8 @@ const Dashboard = () => {
                   </div>
                 </div>
 
-                <h3 className="text-[17px] font-semibold text-gray-900 mb-1">{city.name}</h3>
-                <p className="text-[13px] text-gray-500">
+                <h3 className="text-[17px] font-semibold text-ink mb-1">{city.name}</h3>
+                <p className="text-[13px] text-muted">
                   {employeeCount != null
                     ? `${employeeCount} працівників`
                     : `Створено: ${new Date(city.createdAt).toLocaleDateString('uk-UA')}`}
@@ -223,9 +225,9 @@ const Dashboard = () => {
           {!isAdding && (
             <button
               onClick={() => setIsAdding(true)}
-              className="rounded-2xl border-2 border-dashed border-gray-200 flex flex-col items-center justify-center gap-2 py-10 text-gray-400 hover:text-primary hover:border-primary/40 transition-colors"
+              className="rounded-2xl border-2 border-dashed border-line flex flex-col items-center justify-center gap-2 py-10 text-subtle hover:text-primary hover:border-primary/40 transition-colors"
             >
-              <span className="w-10 h-10 rounded-full border border-gray-200 flex items-center justify-center text-xl">
+              <span className="w-10 h-10 rounded-full border border-line flex items-center justify-center text-xl">
                 +
               </span>
               <span className="text-sm font-medium">Додати місто</span>
@@ -234,7 +236,7 @@ const Dashboard = () => {
         </div>
 
         {cities.length === 0 && !isAdding && (
-          <div className="text-center py-16 text-gray-400">
+          <div className="text-center py-16 text-subtle">
             <p className="text-base">Міст ще немає</p>
             <p className="text-sm mt-1">Натисніть «Додати місто» для створення</p>
           </div>

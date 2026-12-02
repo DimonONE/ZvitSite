@@ -438,6 +438,19 @@ const toParsedSheet = (raw: any, rows: RawRow[]): ParsedCitySheet => {
   };
 };
 
+// Самоперевірка для ручного режиму: безкоштовні нейронки за один прохід часто
+// пропускають клітинку (і весь хвіст рядка з'їжджає), плутають «X» з числом або
+// «домальовують» рядок за шаблоном сусідніх. Звірка з «Hod. celkem» ловить це,
+// але тільки якщо модель не підганяє клітинки під суму — тому окрема заборона.
+const SELF_CHECK_RULES = `Before you answer, CHECK every row:
+1. Add up the numbers in its cells (X and blank count as 0) and compare with its "Hod. celkem" total.
+2. If they differ, look at that row in the photo again, cell by cell from day 1 to day 31, and fix the cells you misread.
+   Typical mistakes: an "X" read as a number or a number read as "X"; one cell skipped or doubled so the rest of the row
+   shifts by one column (check that the last handwritten cell sits under the right day number); a cell taken from the row above or below;
+   "11⁵" read as "11" or "10"; the total itself misread.
+3. NEVER change a cell just to make the sum fit — only write what you actually see. If a row still does not match after re-reading, leave it as you see it.
+4. Do NOT fill a row by copying the pattern of other rows: employees start, stop and take days off on different days. Read each row on its own.`;
+
 /**
  * Промпт для ручного режиму: користувач сам відправляє фото в будь-яку
  * (зокрема безкоштовну) нейронку разом із цим текстом, а відповідь вставляє
@@ -464,7 +477,9 @@ Rules for the JSON:
 - "cityName": the place name as written; "date": the "nástup" date as written. Use null if not present.
 - "rows": EVERY employee row that has a name, in the order of the sheet, even if all its cells are blank.
 - "cells": EXACTLY ${SHEET_COLUMNS} strings per row — day 1 first, day 31 last. Write all ${SHEET_COLUMNS}, never use "...".
-- "total": the number in "Hod. celkem" for that row, or null if blank/unreadable. Copy it from the sheet; never compute it yourself.`;
+- "total": the number in "Hod. celkem" for that row, or null if blank/unreadable. Copy it from the sheet; never compute it yourself.
+
+${SELF_CHECK_RULES}`;
 
 /**
  * Розбирає відповідь, яку користувач скопіював із чужої нейронки (див.
@@ -559,4 +574,84 @@ export const parseCitySheetPhoto = async (
   }
 
   return toParsedSheet(raw, rows);
+};
+
+// ---- Ручна перевірка рядків, що не зійшлися з підсумком -------------------
+
+export interface RecheckRowInput {
+  name: string;
+  hours: (number | null)[];
+  total: number | null;
+}
+
+const formatHour = (h: number | null) => (h === null ? 'X' : String(h));
+
+/**
+ * Другий прохід для ручного режиму: промпт лише з рядками, у яких сума днів
+ * не збігається з «Hod. celkem». Даємо попереднє прочитання (щоб модель
+ * бачила, що саме перевіряти) і сусідні рядки (щоб знайшла потрібний на фото).
+ */
+export const buildManualRecheckPrompt = (allNames: string[], rows: RecheckRowInput[]): string => {
+  const blocks = rows.map((row) => {
+    const position = allNames.indexOf(row.name);
+    const above = position > 0 ? allNames[position - 1] : null;
+    const below = position >= 0 && position < allNames.length - 1 ? allNames[position + 1] : null;
+    const where = [above && `below "${above}"`, below && `above "${below}"`].filter(Boolean).join(', ');
+    const cells = row.hours.map((h, i) => `${i + 1}:${formatHour(h)}`).join(' ');
+    const sum = row.hours.reduce<number>((acc, h) => acc + (h ?? 0), 0);
+    const diff = row.total !== null ? sum - row.total : null;
+    const totalLine =
+      row.total !== null
+        ? `sum of this reading = ${sum}, "Hod. celkem" read as ${row.total} (difference ${diff! > 0 ? '+' : ''}${diff})`
+        : `sum of this reading = ${sum}, "Hod. celkem" was not read`;
+    return `- "${row.name}" — row ${position + 1} from the top${where ? ` (${where})` : ''}
+  previous reading: ${cells}
+  ${totalLine}`;
+  });
+
+  return `Look again at the SAME timesheet photo as before. In the rows below, the sum of the day cells does NOT match the row total "Hod. celkem", so some cells (or the total itself) were misread.
+Re-read ONLY these rows from the photo, cell by cell, from day 1 to day ${SHEET_COLUMNS}. Do not trust the previous reading — use it only to see what to check.
+
+Rows to re-read:
+${blocks.join('\n')}
+
+${CELL_RULES}
+
+Also re-read the "Hod. celkem" number of each of these rows (e.g. "295,5h" -> 295.5).
+NEVER change a cell just to make the sum fit — write only what you see. If the row still does not match, return what you see.
+
+Reply with ONLY one JSON object, no explanations:
+{
+  "rows": [
+    { "name": "<name exactly as listed above>", "cells": ["11.5", "X", "", ...], "total": 237 }
+  ]
+}
+"cells": EXACTLY ${SHEET_COLUMNS} strings per row — day 1 first, day ${SHEET_COLUMNS} last; write all ${SHEET_COLUMNS}, never use "...".`;
+};
+
+/**
+ * Розбирає відповідь на промпт перевірки. Години обрізаються до кількості
+ * днів місяця, як і в основному прев'ю.
+ */
+export const parseRecheckText = (
+  text: string,
+  totalDays: number
+): Array<{ name: string; hours: (number | null)[]; total: number | null }> => {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start === -1 || end <= start) throw new Error('No JSON object found in the AI response');
+  let raw: any;
+  try {
+    raw = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    throw new Error('Failed to parse AI response as JSON');
+  }
+  const rows = toRows(Array.isArray(raw?.rows) ? raw.rows : []);
+  if (rows.length === 0) throw new Error('AI response did not contain any rows');
+  const days = Math.min(Math.max(totalDays || SHEET_COLUMNS, 28), SHEET_COLUMNS);
+  return rows.map((row) => ({
+    name: row.name,
+    hours: row.cells.slice(0, days).map(parseCellToken),
+    total: row.total,
+  }));
 };
