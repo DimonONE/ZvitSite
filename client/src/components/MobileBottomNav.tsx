@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Home, Download, Moon, Sun } from 'lucide-react';
+import { Home, Download, History, Moon, Sun } from 'lucide-react';
 
 interface Props {
   isDark: boolean;
@@ -9,6 +9,7 @@ interface Props {
 const mainItems = [
   { path: '/', label: 'Дашборд', icon: Home },
   { path: '/export', label: 'Експорт', icon: Download },
+  { path: '/history', label: 'Історія', icon: History },
 ];
 
 const itemClass = 'flex-1 flex flex-col items-center justify-center gap-1 min-h-[44px]';

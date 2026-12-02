@@ -8,6 +8,30 @@ const api = axios.create({
   },
 });
 
+// Випадковий id цього браузера — для журналу змін («з якого пристрою змінили»),
+// поки немає входу користувачів. Зберігається в localStorage.
+const DEVICE_ID_KEY = 'deviceId';
+export const getDeviceId = (): string | null => {
+  try {
+    let id = localStorage.getItem(DEVICE_ID_KEY);
+    if (!id || !/^[a-z0-9]{8,40}$/.test(id)) {
+      const bytes = new Uint8Array(12);
+      crypto.getRandomValues(bytes);
+      id = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem(DEVICE_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return null;
+  }
+};
+
+api.interceptors.request.use((config) => {
+  const id = getDeviceId();
+  if (id) config.headers.set('X-Device-Id', id);
+  return config;
+});
+
 // Cities
 export const getCities = () => api.get<City[]>('/cities');
 export const createCity = (name: string) => api.post<City>('/cities', { name });
@@ -205,4 +229,66 @@ export interface CityPaySummary {
 export const getCityPaySummary = (cityId: string, year?: number, month?: number) =>
   api.get<CityPaySummary>(`/cities/${cityId}/pay-summary`, {
     params: year && month ? { year, month } : undefined,
+  });
+
+// ---- Журнал змін ----------------------------------------------------------
+
+export type AuditAction =
+  | 'timesheet.update'
+  | 'timesheet.photo'
+  | 'timesheet.sheet'
+  | 'employee.create'
+  | 'employee.update'
+  | 'employee.photo'
+  | 'employee.delete'
+  | 'city.create'
+  | 'city.update'
+  | 'city.delete';
+
+export interface AuditChange {
+  field: string;
+  day?: number;
+  from: unknown;
+  to: unknown;
+}
+
+export interface AuditEntry {
+  _id: string;
+  at: string;
+  action: AuditAction;
+  actor: { userId: string | null; name: string | null; ip: string | null; device: string | null; deviceId: string | null };
+  employeeId: string | null;
+  employeeName: string | null;
+  cityId: string | null;
+  cityName: string | null;
+  year: number | null;
+  month: number | null;
+  changes: AuditChange[];
+  hoursBefore: number | null;
+  hoursAfter: number | null;
+  amountBefore: number | null;
+  amountAfter: number | null;
+  batchId: string | null;
+  note: string | null;
+}
+
+export interface AuditFilters {
+  cityId?: string;
+  employeeId?: string;
+  year?: number;
+  month?: number;
+  type?: 'timesheet' | 'employee' | 'city';
+  increases?: boolean;
+  deviceId?: string;
+  days?: number;
+}
+
+export const getAuditLog = (filters: AuditFilters, before?: string | null) =>
+  api.get<{ items: AuditEntry[]; nextCursor: string | null }>('/audit', {
+    params: {
+      ...filters,
+      increases: filters.increases ? 1 : undefined,
+      before: before || undefined,
+      limit: 50,
+    },
   });

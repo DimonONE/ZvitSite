@@ -1,6 +1,6 @@
-import { Check, ChevronLeft, ChevronRight, Copy, Zap } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, History, Zap } from 'lucide-react';
 import { useState, useMemo, useEffect } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   getTimesheet,
   updateTimesheet,
@@ -374,6 +374,9 @@ const WorkDaysForm = () => {
     );
   }
 
+  const historyUrl =
+    `/history?employeeId=${employeeId}&days=` + (cityId ? `&cityId=${cityId}` : '') + `&year=${year}&month=${month}`;
+
   return (
     <div className="bg-bg min-h-screen flex flex-col gap-4 md:gap-2 px-3 py-4 md:px-10 md:py-8">
       {/* Mobile header: back arrow + short title */}
@@ -386,17 +389,31 @@ const WorkDaysForm = () => {
         >
           ←
         </button>
-        <h1 className="text-ink text-lg font-bold">Робочі дні</h1>
+        <h1 className="text-ink text-lg font-bold flex-1">Робочі дні</h1>
+        <Link
+          to={historyUrl}
+          className="h-9 px-3 rounded-lg border border-line bg-surface text-xs font-semibold text-muted flex items-center gap-1.5"
+        >
+          <History className="w-4 h-4" aria-hidden /> Історія
+        </Link>
       </div>
 
       {/* Desktop header: breadcrumb + full title */}
-      <div className="hidden md:block">
-        <p className="text-muted text-xs truncate">
-          Міста / {cityName || 'Завантаження...'} / {employeeName || 'Завантаження...'}
-        </p>
-        <h1 className="text-ink text-2xl font-bold mt-2">
-          Додати / Редагувати робочі дні
-        </h1>
+      <div className="hidden md:flex items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-muted text-xs truncate">
+            Міста / {cityName || 'Завантаження...'} / {employeeName || 'Завантаження...'}
+          </p>
+          <h1 className="text-ink text-2xl font-bold mt-2">
+            Додати / Редагувати робочі дні
+          </h1>
+        </div>
+        <Link
+          to={historyUrl}
+          className="h-10 px-4 rounded-lg border border-line bg-surface text-sm font-medium text-ink hover:bg-surface-2 transition-colors flex items-center gap-2 shrink-0"
+        >
+          <History className="w-4 h-4" aria-hidden /> Історія змін
+        </Link>
       </div>
 
       <div className="bg-surface border border-line rounded-2xl p-4 md:p-6 flex flex-col gap-4 md:gap-2.5 md:mt-4">

@@ -3,6 +3,7 @@ import Timesheet from '../models/Timesheet';
 import { generateTimesheetDays } from '../utils/timesheetUtils';
 import { parseTimesheetPhoto } from '../services/aiTimesheetParser';
 import Employee from '../models/Employee';
+import { auditTimesheet } from '../utils/audit';
 
 const resolveCityId = async (employeeId: string, queryCityId: unknown) => {
   if (typeof queryCityId === 'string' && queryCityId) return queryCityId;
@@ -83,11 +84,19 @@ export const updateTimesheet = async (req: Request, res: Response) => {
       }
       update.hourlyRate = rate;
     }
-    const timesheet = await Timesheet.findOneAndUpdate(
-      { employeeId, cityId, year: parseInt(year), month: parseInt(month) },
-      update,
-      { new: true, upsert: true }
-    );
+    const filter = { employeeId, cityId, year: parseInt(year), month: parseInt(month) };
+    const before = await Timesheet.findOne(filter).lean();
+    const timesheet = await Timesheet.findOneAndUpdate(filter, update, { new: true, upsert: true });
+
+    await auditTimesheet(req, {
+      action: 'timesheet.update',
+      employeeId,
+      cityId,
+      year: filter.year,
+      month: filter.month,
+      before,
+      after: { days: timesheet.days, hourlyRate: 'hourlyRate' in update ? (update.hourlyRate as number | null) : undefined },
+    });
 
     res.json(timesheet);
   } catch (error) {
@@ -126,11 +135,23 @@ export const importTimesheetPhoto = async (req: Request, res: Response) => {
       return recognized ?? base;
     });
 
+    const filter = { employeeId, cityId, year: parseInt(year), month: parseInt(month) };
+    const before = await Timesheet.findOne(filter).lean();
     const timesheet = await Timesheet.findOneAndUpdate(
-      { employeeId, cityId, year: parseInt(year), month: parseInt(month) },
+      filter,
       { days: mergedDays, updatedAt: new Date() },
       { new: true, upsert: true }
     );
+
+    await auditTimesheet(req, {
+      action: 'timesheet.photo',
+      employeeId,
+      cityId,
+      year: filter.year,
+      month: filter.month,
+      before,
+      after: { days: timesheet.days },
+    });
 
     res.json(timesheet);
   } catch (error) {

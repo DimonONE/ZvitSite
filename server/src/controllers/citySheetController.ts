@@ -13,6 +13,8 @@ import {
   RecheckRowInput,
 } from '../services/aiCitySheetParser';
 import { namesLooselyMatch, findBestNameMatch, normalizeName } from '../utils/nameMatch';
+import { randomUUID } from 'crypto';
+import { auditTimesheet, auditEntity } from '../utils/audit';
 
 // ---- КРОК 1: preview -----------------------------------------------------
 // Розпізнає фото і повертає таблицю "як буде імпортовано" (точно в тому
@@ -255,6 +257,10 @@ export const confirmCitySheetImport = async (req: Request, res: Response) => {
       city = await City.create({ name: trimmedName });
       cityCreated = true;
     }
+    const batchId = randomUUID();
+    if (cityCreated) {
+      await auditEntity(req, { action: 'city.create', cityId: city._id, cityName: city.name, note: 'Створено під час імпорту аркуша', batchId });
+    }
 
     const baseDays = generateTimesheetDays(year, month);
     const saved: Array<{ employeeId: string; employeeName: string; totalHours: number; created: boolean }> = [];
@@ -283,6 +289,15 @@ export const confirmCitySheetImport = async (req: Request, res: Response) => {
       if (!employee) {
         employee = await Employee.create({ fullName: name, cityId: city._id });
         created = true;
+        await auditEntity(req, {
+          action: 'employee.create',
+          employeeId: employee._id,
+          employeeName: employee.fullName,
+          cityId: city._id,
+          cityName: city.name,
+          note: 'Створено під час імпорту аркуша',
+          batchId,
+        });
       }
 
       const mergedDays = baseDays.map((base, idx) => {
@@ -294,11 +309,19 @@ export const confirmCitySheetImport = async (req: Request, res: Response) => {
         };
       });
 
-      await Timesheet.findOneAndUpdate(
-        { employeeId: employee._id, cityId: city._id, year, month },
-        { days: mergedDays, sheetOrder, updatedAt: new Date() },
-        { upsert: true }
-      );
+      const filter = { employeeId: employee._id, cityId: city._id, year, month };
+      const before = await Timesheet.findOne(filter).lean();
+      await Timesheet.findOneAndUpdate(filter, { days: mergedDays, sheetOrder, updatedAt: new Date() }, { upsert: true });
+      await auditTimesheet(req, {
+        action: 'timesheet.sheet',
+        employeeId: employee._id,
+        cityId: city._id,
+        year,
+        month,
+        before,
+        after: { days: mergedDays },
+        batchId,
+      });
 
       const totalHours = mergedDays.reduce((sum, d) => sum + (d.hours ?? 0), 0);
       saved.push({

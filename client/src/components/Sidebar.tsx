@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Home, Download } from 'lucide-react';
+import { Home, Download, History } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 
 interface Props {
@@ -10,6 +10,7 @@ interface Props {
 const menuItems = [
   { path: '/', label: 'Дашборд', icon: Home },
   { path: '/export', label: 'Експорт', icon: Download },
+  { path: '/history', label: 'Історія змін', icon: History },
 ];
 
 const Sidebar = ({ isDark, onToggleTheme }: Props) => {

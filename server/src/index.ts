@@ -8,6 +8,7 @@ import { fileURLToPath } from 'url';
 import citiesRouter from './routes/cities';
 import employeesRouter from './routes/employees';
 import apiRouter from './routes/index';
+import auditRouter from './routes/audit';
 
 dotenv.config();
 
@@ -30,6 +31,7 @@ app.use('/api/cities', citiesRouter);
 app.use('/api/employees', employeesRouter);
 app.use('/api/cities', apiRouter);
 app.use('/api/employees', apiRouter);
+app.use('/api/audit', auditRouter);
 
 // MongoDB connection
 mongoose

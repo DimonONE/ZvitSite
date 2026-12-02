@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import Employee from '../models/Employee';
 import Timesheet from '../models/Timesheet';
+import City from '../models/City';
+import { auditEntity, diffFields } from '../utils/audit';
 
 export const getCityEmployees = async (req: Request, res: Response) => {
   try {
@@ -38,6 +40,7 @@ export const createEmployee = async (req: Request, res: Response) => {
     }
     const employee = new Employee({ cityId, fullName, birthDate });
     await employee.save();
+    await auditEntity(req, { action: 'employee.create', employeeId: employee._id, employeeName: employee.fullName, cityId });
     res.status(201).json(employee);
   } catch (error) {
     res.status(500).json({ error: 'Failed to create employee' });
@@ -47,10 +50,29 @@ export const createEmployee = async (req: Request, res: Response) => {
 export const updateEmployee = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const before = await Employee.findById(id).lean();
     const employee = await Employee.findByIdAndUpdate(id, req.body, { new: true });
-    if (!employee) {
+    if (!employee || !before) {
       return res.status(404).json({ error: 'Employee not found' });
     }
+    const changes = diffFields(before as any, req.body || {}, ['fullName', 'birthDate', 'cityId']);
+    // Місто в журналі — назвою, а не id.
+    for (const c of changes) {
+      if (c.field !== 'cityId') continue;
+      const [from, to] = await Promise.all([
+        c.from ? City.findById(c.from).select('name') : null,
+        c.to ? City.findById(c.to).select('name') : null,
+      ]);
+      c.from = from?.name ?? c.from;
+      c.to = to?.name ?? c.to;
+    }
+    await auditEntity(req, {
+      action: 'employee.update',
+      employeeId: employee._id,
+      employeeName: employee.fullName,
+      cityId: employee.cityId,
+      changes,
+    });
     res.json(employee);
   } catch (error) {
     res.status(500).json({ error: 'Failed to update employee' });
@@ -64,7 +86,17 @@ export const deleteEmployee = async (req: Request, res: Response) => {
     if (!employee) {
       return res.status(404).json({ error: 'Employee not found' });
     }
+    const sheets = await Timesheet.find({ employeeId: id }).select('days');
+    const hours = sheets.reduce((sum, t) => sum + t.days.reduce((s, d) => s + (d.hours ?? 0), 0), 0);
     await Timesheet.deleteMany({ employeeId: id });
+    await auditEntity(req, {
+      action: 'employee.delete',
+      employeeId: employee._id,
+      employeeName: employee.fullName,
+      cityId: employee.cityId,
+      hoursBefore: hours,
+      note: sheets.length ? `Разом із табелями: ${sheets.length} (усього ${hours} год)` : null,
+    });
     res.json({ message: 'Employee deleted successfully' });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete employee' });
@@ -86,6 +118,7 @@ export const uploadPhoto = async (req: Request, res: Response) => {
     if (!employee) {
       return res.status(404).json({ error: 'Employee not found' });
     }
+    await auditEntity(req, { action: 'employee.photo', employeeId: employee._id, employeeName: employee.fullName, cityId: employee.cityId });
     res.json({ photoUrl });
   } catch (error) {
     res.status(500).json({ error: 'Failed to upload photo' });

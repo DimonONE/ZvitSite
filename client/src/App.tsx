@@ -6,6 +6,7 @@ import CityEmployees from './pages/CityEmployees';
 import EmployeeTimesheet from './pages/EmployeeTimesheet';
 import EmployeeInfo from './pages/EmployeeInfo';
 import Export from './pages/Export';
+import History from './pages/History';
 import { useTheme } from './hooks/useTheme';
 
 function App() {
@@ -21,6 +22,7 @@ function App() {
           <Route path="/employees/:employeeId/timesheet" element={<EmployeeTimesheet />} />
           <Route path="/employees/:employeeId" element={<EmployeeInfo />} />
           <Route path="/export" element={<Export />} />
+          <Route path="/history" element={<History />} />
         </Routes>
       </main>
       <MobileBottomNav isDark={isDark} onToggleTheme={toggle} />
