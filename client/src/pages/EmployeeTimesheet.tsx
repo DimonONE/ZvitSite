@@ -375,7 +375,7 @@ const WorkDaysForm = () => {
   }
 
   return (
-    <div className="bg-bg min-h-screen flex flex-col gap-4 md:gap-2 px-4 py-4 md:px-10 md:py-8">
+    <div className="bg-bg min-h-screen flex flex-col gap-4 md:gap-2 px-3 py-4 md:px-10 md:py-8">
       {/* Mobile header: back arrow + short title */}
       <div className="flex items-center gap-3 md:hidden">
         <button
@@ -399,7 +399,7 @@ const WorkDaysForm = () => {
         </h1>
       </div>
 
-      <div className="bg-surface md:border md:border-line rounded-none md:rounded-2xl p-0 md:p-6 flex flex-col gap-4 md:gap-2.5 md:mt-4">
+      <div className="bg-surface border border-line rounded-2xl p-4 md:p-6 flex flex-col gap-4 md:gap-2.5 md:mt-4">
         {/* Top fields: stacked on mobile, in a row from md */}
 
         <div className="flex flex-col md:flex-row gap-3 md:gap-5 items-stretch md:items-start">
@@ -488,7 +488,7 @@ const WorkDaysForm = () => {
                 key={`${s.cityId}-${s.year}-${s.month}`}
                 type="button"
                 onClick={() => goTo({ cityId: s.cityId, year: s.year, month: s.month })}
-                className={`h-7 px-2.5 rounded-md border text-xs whitespace-nowrap ${
+                className={`min-h-[28px] py-1 px-2.5 rounded-md border text-xs text-left max-w-full break-words transition-colors ${
                   active
                     ? 'bg-primary-soft border-primary text-ink font-semibold'
                     : 'bg-surface border-line text-muted hover:border-primary'
