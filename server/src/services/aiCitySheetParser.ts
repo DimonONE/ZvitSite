@@ -482,22 +482,62 @@ Rules for the JSON:
 ${SELF_CHECK_RULES}`;
 
 /**
+ * Дістає JSON-об'єкт із тексту, скопійованого з чату нейронки. Інтерфейс чату
+ * часто віддає відповідь як Markdown/HTML: «\» в кінці рядків (жорсткий
+ * перенос), «&#x20;» замість пробілів, «\[» / «\_», «розумні» лапки,
+ * нерозривні пробіли, ```json-обгортку і коми перед «]»/«}». Усе це чистимо,
+ * не чіпаючи справжніх JSON-екранувань усередині рядків (\" \\ \n …).
+ */
+export const extractJsonObject = (text: string): any => {
+  const decodeEntities = (s: string) =>
+    s
+      .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+      .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(Number(dec)))
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;|&#39;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&');
+
+  const tryParse = (candidate: string) => {
+    const start = candidate.indexOf('{');
+    const end = candidate.lastIndexOf('}');
+    if (start === -1 || end <= start) return undefined;
+    try {
+      return JSON.parse(candidate.slice(start, end + 1));
+    } catch {
+      return undefined;
+    }
+  };
+
+  // Спершу як є — коректний JSON не змінюємо.
+  const direct = tryParse(text);
+  if (direct !== undefined) return direct;
+
+  const cleaned = decodeEntities(text)
+    .replace(/[\u00a0\u2007\u202f\u200b\ufeff]/g, ' ')
+    .replace(/[\u201c\u201d\u201e\u00ab\u00bb]/g, '"')
+    .replace(/[\u2018\u2019]/g, "'")
+    // «\» перед символом, який не є JSON-екрануванням (перенос рядка, [, _, * …).
+    .replace(/\\(?!["\\/bfnrtu])/g, '')
+    // Коми перед закриваючою дужкою.
+    .replace(/,(\s*[\]}])/g, '$1');
+
+  const fixed = tryParse(cleaned);
+  if (fixed !== undefined) return fixed;
+
+  if (!/[{]/.test(cleaned) || !/[}]/.test(cleaned)) throw new Error('No JSON object found in the AI response');
+  throw new Error('Failed to parse AI response as JSON');
+};
+
+/**
  * Розбирає відповідь, яку користувач скопіював із чужої нейронки (див.
  * MANUAL_CITY_SHEET_PROMPT). Відповідь буває обгорнута в ```json і пояснення,
  * тож беремо JSON-об'єкт від першої «{» до останньої «}».
  */
 export const parseCitySheetText = (text: string): ParsedCitySheet => {
-  const start = text.indexOf('{');
-  const end = text.lastIndexOf('}');
-  if (start === -1 || end <= start) {
-    throw new Error('No JSON object found in the AI response');
-  }
-  let raw: any;
-  try {
-    raw = JSON.parse(text.slice(start, end + 1));
-  } catch {
-    throw new Error('Failed to parse AI response as JSON');
-  }
+  const raw = extractJsonObject(text);
   const rows = toRows(Array.isArray(raw?.rows) ? raw.rows : []);
   if (rows.length === 0) {
     throw new Error('AI response did not contain any employees');
@@ -637,15 +677,7 @@ export const parseRecheckText = (
   text: string,
   totalDays: number
 ): Array<{ name: string; hours: (number | null)[]; total: number | null }> => {
-  const start = text.indexOf('{');
-  const end = text.lastIndexOf('}');
-  if (start === -1 || end <= start) throw new Error('No JSON object found in the AI response');
-  let raw: any;
-  try {
-    raw = JSON.parse(text.slice(start, end + 1));
-  } catch {
-    throw new Error('Failed to parse AI response as JSON');
-  }
+  const raw = extractJsonObject(text);
   const rows = toRows(Array.isArray(raw?.rows) ? raw.rows : []);
   if (rows.length === 0) throw new Error('AI response did not contain any rows');
   const days = Math.min(Math.max(totalDays || SHEET_COLUMNS, 28), SHEET_COLUMNS);
